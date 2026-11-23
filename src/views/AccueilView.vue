@@ -367,6 +367,17 @@
                 🛡️ Assurance
               </button>
             </div>
+            <!-- Ticket de consultation encore valable (≤ 10 jours, tous services) -->
+            <div v-if="patientChoisi && ticketValable" class="ticket-valable-alerte">
+              <div class="tva-titre">🎫 TICKET ENCORE VALABLE — NE PAS ENCAISSER LA CONSULTATION</div>
+              <div>
+                Consultation payée le <strong>{{ formatDate(ticketValable.payeLe) }}</strong>
+                (passage {{ ticketValable.numeroOrdre }}<span v-if="ticketValable.service"> · {{ ticketValable.service }}</span>).
+                Valable jusqu'au <strong>{{ formatDate(ticketValable.valableJusquau) }}</strong>
+                ({{ ticketValable.joursRestants }} jour{{ ticketValable.joursRestants > 1 ? 's' : '' }} restant{{ ticketValable.joursRestants > 1 ? 's' : '' }}).
+              </div>
+              <div class="tva-sous">La consultation sortira automatiquement à <strong>0 FCFA</strong>, quel que soit le service. Les médicaments et examens restent payants.</div>
+            </div>
           </div>
 
           <!-- Nouveau patient : identification -->
@@ -935,6 +946,11 @@
         <div class="ticket-service">{{ ticket.service?.nom }}</div>
         <div class="ticket-date-label">Date de passage</div>
         <div class="ticket-date">{{ formatDateHeure(ticket.createdAt) }}</div>
+        <div v-if="ticket.controleGratuit" class="ticket-controle">
+          <strong>CONTRÔLE — CONSULTATION 0 FCFA</strong>
+          <div>Ticket valable jusqu'au {{ formatDate(ticket.controleGratuit.valableJusquau) }}</div>
+          <div>(payé au passage {{ ticket.controleGratuit.numeroOrdre }})</div>
+        </div>
         <div class="ticket-sep"></div>
         <div class="ticket-foot">Merci de votre visite</div>
       </div>
@@ -1533,6 +1549,22 @@ function onRecherchePatient() {
   }, 300)
 }
 
+// ── Ticket de consultation encore valable : signalé dès que le patient est choisi ──
+const ticketValable = ref(null)
+watch(patientChoisi, async (pt) => {
+  ticketValable.value = null
+  if (!pt?.id || !cliniqueId.value) return
+  try {
+    const { data } = await http.get(`/accueil/patients/${pt.id}/ticket-valable`, {
+      params: { cliniqueId: cliniqueId.value },
+    })
+    // Ignore une réponse arrivée après un changement de patient
+    if (patientChoisi.value?.id === pt.id) ticketValable.value = data?.ticket ?? null
+  } catch {
+    ticketValable.value = null
+  }
+})
+
 function choisirPatient(pt) {
   patientChoisi.value = pt
   resultatsPatients.value = []
@@ -1608,7 +1640,7 @@ async function enregistrer() {
     }
     if (data.controleGratuit) {
       toastSuccess(
-        `✅ Consultation de contrôle GRATUITE : le patient est revenu dans les 10 jours (dernier passage ${data.controleGratuit.numeroOrdre}). La consultation sort à 0 FCFA — les médicaments et examens restent payants.`,
+        `🎫 Ticket encore valable (payé au passage ${data.controleGratuit.numeroOrdre}, jusqu'au ${formatDate(data.controleGratuit.valableJusquau)}) : la consultation sort à 0 FCFA, le patient ne paie pas. Les médicaments et examens restent payants.`,
       )
     }
     // Saisie libre auto-alimentée : les nouvelles valeurs rejoignent les listes déroulantes
@@ -1779,7 +1811,7 @@ async function enregistrerModification() {
     if (formEdit.quartier) await alimenterListe('QUARTIER', formEdit.quartier)
     for (const m of formEdit.motif) await alimenterListe('MOTIF', m)
     if (ticket.value?.id === data.id) {
-      ticket.value = data
+      ticket.value = { ...data, controleGratuit: ticket.value.controleGratuit }
       passageCree.value = data
     }
     await chargerListe()
@@ -2097,6 +2129,33 @@ onUnmounted(() => {
 .patient-results span {
   font-size: 12px;
   color: var(--text-muted);
+}
+.ticket-valable-alerte {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #dcfce7;
+  border: 2px solid #16a34a;
+  color: #14532d;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ticket-valable-alerte .tva-titre {
+  font-weight: 800;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.ticket-valable-alerte .tva-sous {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.ticket-controle {
+  margin: 6px 0;
+  padding: 4px 0;
+  border-top: 1px dashed #000;
+  border-bottom: 1px dashed #000;
+  text-align: center;
+  font-size: 12px;
 }
 .patient-choisi {
   margin-top: 6px;

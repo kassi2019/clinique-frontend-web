@@ -230,6 +230,13 @@
 
       <!-- Fiche patient courante -->
       <section v-if="passageCourant" class="card fiche-card">
+        <div v-if="detail?.ticketValable" class="ticket-valable-banniere">
+          🎫 <strong>TICKET ENCORE VALABLE — LA CONSULTATION NE SE PAIE PAS.</strong>
+          Payée le {{ new Date(detail.ticketValable.payeLe).toLocaleDateString('fr-FR') }}
+          (passage {{ detail.ticketValable.numeroOrdre }}<span v-if="detail.ticketValable.service"> · {{ detail.ticketValable.service }}</span>),
+          valable jusqu'au <strong>{{ new Date(detail.ticketValable.valableJusquau).toLocaleDateString('fr-FR') }}</strong>.
+          Seuls les médicaments et examens sont à encaisser.
+        </div>
         <div v-if="detail?.assurancePatient" class="assurance-banniere">
           🛡️ <strong>{{ detail.assurancePatient.assurance.libelle }}</strong> —
           {{ detail.assurancePatient.formule.libelle }}
@@ -449,9 +456,9 @@
                     <span
                       v-else-if="l.gratuit"
                       class="badge badge-success"
-                      title="Consultation de contrôle : patient revenu dans les 10 jours pour le même service"
+                      title="Ticket encore valable : patient revenu dans les 10 jours suivant une consultation payée (tous services) — ne rien encaisser"
                     >
-                      Gratuit (≤ 10 j)
+                      🎫 Gratuit — ticket valable
                     </span>
                     <span
                       v-else-if="l.statut === 'CAS_SOCIAL'"
@@ -1997,5 +2004,15 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 700;
   color: #134e4a;
+}
+.ticket-valable-banniere {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #dcfce7;
+  border: 2px solid #16a34a;
+  color: #14532d;
+  font-size: 14px;
+  line-height: 1.5;
 }
 </style>
