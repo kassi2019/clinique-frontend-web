@@ -7,7 +7,7 @@
           <div class="brand-logo">💼</div>
           <div class="brand-text">
             <strong>{{ cliniqueNom }}</strong>
-            <span>Module Finances — pointage du personnel et vacations</span>
+            <span>Module Finances — pointage du personnel, vacations et paie</span>
           </div>
         </div>
         <div class="header-actions">
@@ -31,10 +31,16 @@
         <button v-if="voirOnglet('fiches')" class="tab-btn" :class="{ active: onglet === 'fiches' }" @click="onglet = 'fiches'">
           🧾 Fiches de vacation
         </button>
+        <button v-if="voirPaie" class="tab-btn" :class="{ active: onglet === 'paie' }" @click="onglet = 'paie'">
+          💵 Gestion de la paie
+        </button>
       </nav>
 
+      <!-- ═══════════ GESTION DE LA PAIE (salariés : bulletins mensuels) ═══════════ -->
+      <GestionPaie v-if="onglet === 'paie'" :clinique-id="cliniqueId" :clinique-nom="cliniqueNom" />
+
       <!-- ═══════════ EN SERVICE MAINTENANT (temps réel) ═══════════ -->
-      <section v-if="onglet === 'direct'" class="card">
+      <section v-else-if="onglet === 'direct'" class="card">
         <div class="card-header">
           <h2>Qui est en service maintenant ?</h2>
           <div class="header-actions">
@@ -429,6 +435,7 @@
 <script setup>
 import DateHeureSaisie from '../components/DateHeureSaisie.vue'
 import DateSaisie from '../components/DateSaisie.vue'
+import GestionPaie from './finances/GestionPaie.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'
@@ -439,6 +446,8 @@ import { confirmer, toastError, toastSuccess } from '../utils/notifications'
 const auth = useAuthStore()
 // Onglets autorisés par utilisateur (Paramétrage → Utilisateurs) : codes FINANCES.<ONGLET>
 const voirOnglet = (cle) => auth.canAccessOnglet(`FINANCES.${cle.toUpperCase()}`)
+// Gestion de la paie : visible si au moins un de ses sous-onglets est autorisé
+const voirPaie = computed(() => ['paie_mois', 'paie_salaires', 'paie_historique'].some(voirOnglet))
 const router = useRouter()
 const cliniqueId = computed(() => auth.user?.clinique?.id ?? null)
 const cliniqueNom = computed(() => auth.user?.clinique?.nom || 'Gestion Clinique')
@@ -446,7 +455,10 @@ const todayLabel = computed(() =>
   new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
 )
 
-const onglet = ref(auth.premierOnglet('FINANCES', ['direct', 'services', 'tarifs', 'fiches']))
+const onglet = ref(
+  // 'paie' n'est pas un code d'onglet : on regarde ses sous-onglets
+  ['direct', 'services', 'tarifs', 'fiches', 'paie'].find((c) => (c === 'paie' ? voirPaie.value : voirOnglet(c))) ?? 'direct',
+)
 const moisCourant = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`

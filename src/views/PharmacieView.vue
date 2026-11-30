@@ -1363,13 +1363,16 @@
             @click="choisirModeExterne(false)"
           >
             🛒 Sans assurance
-            <small>Vente au comptant, aucun dossier patient</small>
+            <small>Comptant (client de passage), crédit ou cas social</small>
           </button>
         </div>
 
-        <!-- 2a. Patient assuré -->
-        <template v-if="ordoExt.avecAssurance">
-          <h3 class="section-title">Patient</h3>
+        <!-- 2a. Patient : assuré, ou identifié sans assurance (crédit / cas social) -->
+        <template v-if="ordoExt.avecAssurance || ordoExt.identifier">
+          <h3 class="section-title">
+            Patient
+            <span v-if="!ordoExt.avecAssurance" class="text-muted small-note">(obligatoire pour crédit ou cas social)</span>
+          </h3>
           <div v-if="ordoExt.patient" class="ext-patient-choisi">
             <div>
               <strong>{{ ordoExt.patient.nom }} {{ ordoExt.patient.prenom }}</strong>
@@ -1428,7 +1431,17 @@
             </div>
             <button type="button" class="btn btn-outline btn-sm" @click="ordoExt.nouveau = false">← Rechercher un patient existant</button>
           </template>
+          <template v-if="!ordoExt.avecAssurance">
+            <p v-if="ordoExt.patient?.assurance" class="text-muted small-note">
+              ℹ️ Vente sans assurance : prix plein, l'assurance du patient n'est pas utilisée.
+            </p>
+            <button type="button" class="btn btn-outline btn-sm" @click="annulerIdentificationExterne">
+              ✖ Pas de patient (client de passage)
+            </button>
+          </template>
+        </template>
 
+        <template v-if="ordoExt.avecAssurance">
           <!-- Assurance : celle du patient, sinon à rattacher -->
           <div v-if="ordoExt.patient?.assurance" class="assurance-pharma">
             🛡️ <strong>{{ ordoExt.patient.assurance.assurance }}</strong> — {{ ordoExt.patient.assurance.formule }}
@@ -1462,11 +1475,16 @@
           </template>
         </template>
 
-        <!-- 2b. Client sans assurance -->
-        <div v-else class="field">
-          <label>Nom du client <span class="text-muted">(facultatif, imprimé sur le reçu)</span></label>
-          <input v-model.trim="ordoExt.clientNom" placeholder="Client de passage" />
-        </div>
+        <!-- 2b. Client sans assurance (client de passage) -->
+        <template v-if="!ordoExt.avecAssurance && !ordoExt.identifier">
+          <div class="field">
+            <label>Nom du client <span class="text-muted">(facultatif, imprimé sur le reçu)</span></label>
+            <input v-model.trim="ordoExt.clientNom" placeholder="Client de passage" />
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" @click="ordoExt.identifier = true">
+            👤 Identifier le patient (pour un crédit ou un cas social)
+          </button>
+        </template>
 
         <!-- 3. Origine de l'ordonnance -->
         <h3 class="section-title">Ordonnance</h3>
@@ -1553,10 +1571,8 @@
             <option value="MOBILE_MONEY">📱 Mobile Money</option>
             <option value="CARTE">💳 Carte bancaire</option>
           </select>
-          <template v-if="ordoExt.avecAssurance">
-            <button type="button" class="btn btn-outline btn-credit" :disabled="ordoExtEnCours" @click="validerOrdoExterneSansPaiement('CREDIT')">🎫 Crédit</button>
-            <button type="button" class="btn btn-outline btn-cas-social" :disabled="ordoExtEnCours" @click="validerOrdoExterneSansPaiement('CAS_SOCIAL')">🤝 Cas social</button>
-          </template>
+          <button type="button" class="btn btn-outline btn-credit" :disabled="ordoExtEnCours" @click="validerOrdoExterneSansPaiement('CREDIT')">🎫 Crédit</button>
+          <button type="button" class="btn btn-outline btn-cas-social" :disabled="ordoExtEnCours" @click="validerOrdoExterneSansPaiement('CAS_SOCIAL')">🤝 Cas social</button>
           <button type="button" class="btn btn-primary" :disabled="ordoExtEnCours" @click="validerOrdoExterne()">
             {{ ordoExtEnCours ? 'Validation…' : '✅ Valider & encaisser' }}
           </button>
@@ -2386,6 +2402,7 @@ function dateDuJour() {
 
 const ORDO_EXT_VIDE = () => ({
   avecAssurance: false,
+  identifier: false, // sans assurance : patient identifié (obligatoire pour crédit / cas social)
   patient: null,
   nouveau: false,
   nouveauPatient: { nom: '', prenom: '', sexe: '', telephone: '' },
@@ -2455,6 +2472,17 @@ function choisirModeExterne(avecAssurance) {
   ordoExt.avecAssurance = avecAssurance
 }
 
+/** Sans assurance : revenir au client de passage (comptant). */
+function annulerIdentificationExterne() {
+  ordoExt.identifier = false
+  ordoExt.patient = null
+  ordoExt.nouveau = false
+  ordoExt.nouveauPatient = { nom: '', prenom: '', sexe: '', telephone: '' }
+}
+
+/** Un patient est retenu : assuré, ou identifié sans assurance (crédit / cas social). */
+const patientExterneRetenu = computed(() => ordoExt.avecAssurance || ordoExt.identifier)
+
 function rechercherPatientExterne() {
   clearTimeout(ordoExtTimer)
   ordoExtTimer = setTimeout(async () => {
@@ -2519,16 +2547,21 @@ function ajouterLigneExterne() {
 }
 
 /** Contrôles avant envoi : message d'erreur, ou null si tout est bon. */
-function erreurOrdoExterne() {
+function erreurOrdoExterne(type) {
   if (ordoExt.lignes.length === 0) return 'Ajoutez au moins un médicament.'
   const trop = ordoExt.lignes.find((l) => !(l.quantite > 0) || l.quantite > l.stock)
   if (trop) return `« ${trop.nom} » : quantité invalide (stock disponible : ${trop.stock}).`
-  if (ordoExt.avecAssurance) {
+  // Sans assurance, crédit / cas social : le patient doit être identifié
+  if (!ordoExt.avecAssurance && type && !ordoExt.identifier) {
+    ordoExt.identifier = true
+    return 'Crédit et cas social : choisissez le patient ou créez-le.'
+  }
+  if (patientExterneRetenu.value) {
     if (!ordoExt.patient && !ordoExt.nouveau) return 'Choisissez le patient ou créez-le.'
     if (ordoExt.nouveau && (!ordoExt.nouveauPatient.nom || !ordoExt.nouveauPatient.prenom)) {
       return 'Le nom et les prénoms du patient sont obligatoires.'
     }
-    if (!ordoExt.patient?.assurance && (!ordoExt.assuranceId || !ordoExt.formuleId)) {
+    if (ordoExt.avecAssurance && !ordoExt.patient?.assurance && (!ordoExt.assuranceId || !ordoExt.formuleId)) {
       return "Choisissez l'assurance et la formule du patient."
     }
   }
@@ -2536,7 +2569,7 @@ function erreurOrdoExterne() {
 }
 
 async function validerOrdoExterneSansPaiement(type) {
-  const erreur = erreurOrdoExterne()
+  const erreur = erreurOrdoExterne(type)
   if (erreur) return toastError(erreur)
   const casSocial = type === 'CAS_SOCIAL'
   const reponse = await Swal.fire({
@@ -2557,21 +2590,22 @@ async function validerOrdoExterneSansPaiement(type) {
 }
 
 async function validerOrdoExterne(reglement) {
-  const erreur = erreurOrdoExterne()
+  const erreur = erreurOrdoExterne(reglement?.type)
   if (erreur) return toastError(erreur)
+  const avecPatient = patientExterneRetenu.value
   ordoExtEnCours.value = true
   try {
     const assure = ordoExt.avecAssurance
     const { data } = await http.post('/pharmacie/ordonnances-externes', {
       cliniqueId: cliniqueId.value,
       avecAssurance: assure,
-      patientId: assure ? ordoExt.patient?.id : undefined,
-      nouveauPatient: assure && !ordoExt.patient ? ordoExt.nouveauPatient : undefined,
+      patientId: avecPatient ? ordoExt.patient?.id : undefined,
+      nouveauPatient: avecPatient && !ordoExt.patient ? ordoExt.nouveauPatient : undefined,
       assurance:
         assure && !ordoExt.patient?.assurance
           ? { assuranceId: ordoExt.assuranceId, formuleId: ordoExt.formuleId, numeroAssure: ordoExt.numeroAssure }
           : undefined,
-      clientNom: assure ? undefined : ordoExt.clientNom,
+      clientNom: avecPatient ? undefined : ordoExt.clientNom,
       prescripteur: ordoExt.prescripteur,
       etablissement: ordoExt.etablissement,
       dateOrdonnance: ordoExt.dateOrdonnance || undefined,
@@ -2580,7 +2614,7 @@ async function validerOrdoExterne(reglement) {
       type: reglement?.type,
       motif: reglement?.motif,
     })
-    const client = assure
+    const client = avecPatient
       ? `Patient : ${ordoExt.patient ? `${ordoExt.patient.nom} ${ordoExt.patient.prenom}` : `${ordoExt.nouveauPatient.nom} ${ordoExt.nouveauPatient.prenom}`}`
       : `Client : ${ordoExt.clientNom || 'Client de passage'}`
     recuPharma.value = { ...data, client }
