@@ -139,9 +139,9 @@
     "module": "PHARMACIE",
     "titre": "Stock de la pharmacie",
     "icone": "📦",
-    "description": "Entrées de lots, inventaire et mouvements",
+    "description": "Entrées de lots, inventaire, mouvements, calcul du stock actuel, Excel et PDF",
     "fichier": "stock.mp4",
-    "duree": 129
+    "duree": 266
   },
   {
     "code": "FINANCES",

@@ -910,19 +910,26 @@
           <div v-if="recapSorties.lignes.length === 0" class="empty-state">
             Aucune sortie sur cette période.
           </div>
-          <div v-else class="table-wrap">
+          <p v-if="recapSorties.lignes.length" class="note-formule">
+            🧮 <strong>{{ FORMULE_STOCK }}</strong><br />
+            {{ EXPLICATION_FORMULE_STOCK }}
+          </p>
+          <div v-if="recapSorties.lignes.length" class="table-wrap">
             <table v-data-table="'pharmacie-stocks-recap'">
               <thead>
                 <tr>
                   <th>Produit</th>
                   <th>Unité</th>
+                  <th title="Stock juste avant la période = stock actuel − tous les mouvements enregistrés depuis">Stock début</th>
+                  <th title="Entrées de stock de la période">Entrées</th>
                   <th>Délivré</th>
                   <th>Retiré</th>
-                  <th>Total sorti</th>
+                  <th title="Total sorti = Délivré + Retiré">Total sorti</th>
                   <th title="Nombre d'opérations de sortie (une délivrance peut toucher plusieurs lots)">Nb sorties</th>
                   <th title="Correctifs d'inventaire de la période — non comptés dans les sorties">Écart inventaire</th>
+                  <th title="Mouvements enregistrés après la période, ou par d'autres utilisateurs si un utilisateur est choisi">Autres mouvements</th>
+                  <th :title="FORMULE_STOCK">Stock actuel</th>
                   <th>Valeur (prix de vente)</th>
-                  <th>Stock actuel</th>
                 </tr>
               </thead>
               <tbody>
@@ -932,26 +939,32 @@
                     <span v-if="l.consommable" class="badge badge-muted">Consommable</span>
                   </td>
                   <td>{{ libelleUnite(l.unite) }}</td>
+                  <td>{{ l.stockDebut }}</td>
+                  <td>{{ l.entrees }}</td>
                   <td>{{ l.dispense }}</td>
                   <td>{{ l.retire }}</td>
                   <td><strong>{{ l.total }}</strong></td>
                   <td>{{ l.nbSorties }}</td>
                   <td class="text-muted">{{ l.ecartInventaire > 0 ? '+' : '' }}{{ l.ecartInventaire || '—' }}</td>
+                  <td class="text-muted">{{ l.autresMouvements > 0 ? '+' : '' }}{{ l.autresMouvements || '—' }}</td>
+                  <td><strong>{{ l.stockActuel }}</strong></td>
                   <td>{{ formatMontant(l.valeur) }}</td>
-                  <td>{{ l.stockActuel }}</td>
                 </tr>
               </tbody>
               <tfoot>
                 <tr>
                   <td><strong>TOTAL ({{ recapSorties.totaux.produits }} produit(s))</strong></td>
                   <td></td>
+                  <td></td>
+                  <td><strong>{{ recapSorties.totaux.entrees }}</strong></td>
                   <td><strong>{{ recapSorties.totaux.dispense }}</strong></td>
                   <td><strong>{{ recapSorties.totaux.retire }}</strong></td>
                   <td><strong>{{ recapSorties.totaux.total }}</strong></td>
                   <td></td>
                   <td class="text-muted">{{ recapSorties.totaux.ecartInventaire > 0 ? '+' : '' }}{{ recapSorties.totaux.ecartInventaire || '—' }}</td>
-                  <td><strong>{{ formatMontant(recapSorties.totaux.valeur) }}</strong></td>
                   <td></td>
+                  <td></td>
+                  <td><strong>{{ formatMontant(recapSorties.totaux.valeur) }}</strong></td>
                 </tr>
               </tfoot>
             </table>
@@ -1836,10 +1849,11 @@
 
     <!-- Zone d'impression (PDF) : rapport des retraits ou détail d'un bloc -->
     <div v-else-if="printZone" id="pharma-fin-print">
-      <div class="pharma-fin-a4">
+      <div class="pharma-fin-a4" :class="{ 'pharma-fin-compact': printZone.champs.length > 10 }">
         <h2 class="pharma-fin-clinique">{{ cliniqueNom }}</h2>
         <h2>{{ printZone.titre }}</h2>
         <p v-if="printZone.periode" class="pharma-fin-periode">{{ printZone.periode }}</p>
+        <p v-if="printZone.note" class="pharma-fin-periode">{{ printZone.note }}</p>
         <table>
           <thead>
             <tr>
@@ -2148,6 +2162,7 @@ import Swal from 'sweetalert2'
 import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import { toastError, toastSuccess } from '../utils/notifications'
+import { telechargerExcel } from '../utils/excel'
 import * as XLSX from 'xlsx'
 
 const auth = useAuthStore()
@@ -3096,7 +3111,7 @@ const sortiesProduits = ref([])
 const sortiesCategorie = ref('TOUS')
 const RECAP_SORTIES_VIDE = {
   lignes: [],
-  totaux: { produits: 0, dispense: 0, retire: 0, total: 0, ecartInventaire: 0, valeur: 0 },
+  totaux: { produits: 0, entrees: 0, dispense: 0, retire: 0, total: 0, ecartInventaire: 0, valeur: 0 },
 }
 const recapSorties = ref(RECAP_SORTIES_VIDE)
 
@@ -3138,44 +3153,106 @@ function libellePeriodeSorties() {
 }
 
 const COLONNES_SORTIES = {
-  colonnes: ['Produit', 'Unité', 'Délivré', 'Retiré', 'Total sorti', 'Nb sorties', 'Écart inventaire', 'Valeur (prix de vente)'],
-  champs: ['produit', 'unite', 'dispense', 'retire', 'totalSorti', 'nbSorties', 'ecart', 'montant'],
+  colonnes: [
+    'Produit', 'Unité', 'Stock début', 'Entrées', 'Délivré', 'Retiré', 'Total sorti', 'Nb sorties',
+    'Écart inventaire', 'Autres mouvements', 'Stock actuel', 'Valeur (prix de vente)',
+  ],
+  champs: [
+    'produit', 'unite', 'stockDebut', 'entrees', 'dispense', 'retire', 'totalSorti', 'nbSorties',
+    'ecart', 'autresMouvements', 'stockActuel', 'montant',
+  ],
+}
+// Explication du stock actuel : affichée à l'écran, dans le PDF et dans l'Excel
+const FORMULE_STOCK =
+  'Stock actuel = Stock début + Entrées − Total sorti + Écart inventaire + Autres mouvements'
+const EXPLICATION_FORMULE_STOCK =
+  'Stock actuel : stock au moment de la consultation. Stock début : stock juste avant la période, recalculé à partir du stock actuel. ' +
+  "Autres mouvements : enregistrés après la période, ou par d'autres utilisateurs si un utilisateur est choisi."
+// Formules écrites dans l'Excel (chaque {champ} devient la cellule de la même ligne)
+const FORMULES_EXCEL_SORTIES = {
+  totalSorti: '{dispense}+{retire}',
+  stockActuel: '{stockDebut}+{entrees}-{totalSorti}+{ecart}+{autresMouvements}',
 }
 
 function lignesRecapSorties() {
   return recapSorties.value.lignes.map((l) => ({
     produit: nomProduitSortie(l) + (l.consommable ? ' (consommable)' : ''),
     unite: libelleUnite(l.unite),
+    stockDebut: l.stockDebut,
+    entrees: l.entrees,
     dispense: l.dispense,
     retire: l.retire,
     totalSorti: l.total,
     nbSorties: l.nbSorties,
     ecart: l.ecartInventaire,
+    autresMouvements: l.autresMouvements,
+    stockActuel: l.stockActuel,
     montant: l.valeur,
   }))
 }
 
 function exporterSortiesExcel() {
-  const lignes = lignesRecapSorties().map((l) => {
-    const ligne = {}
-    COLONNES_SORTIES.champs.forEach((c, i) => {
-      ligne[COLONNES_SORTIES.colonnes[i]] = l[c]
-    })
-    return ligne
-  })
   const t = recapSorties.value.totaux
-  lignes.push({
-    'Produit': `TOTAL (${t.produits} produit(s)) — ${libellePeriodeSorties()}`,
-    'Unité': '',
-    'Délivré': t.dispense,
-    'Retiré': t.retire,
-    'Total sorti': t.total,
-    'Nb sorties': '',
-    'Écart inventaire': t.ecartInventaire,
-    'Valeur (prix de vente)': t.valeur,
-  })
   const aujourdhui = new Date().toISOString().slice(0, 10)
-  exporterXlsx(lignes, `sorties-pharmacie-${sortiesDebut.value || aujourdhui}_${sortiesFin.value || aujourdhui}`)
+  return exporterMouvementsXlsx({
+    ...COLONNES_SORTIES,
+    titre: 'Récapitulatif des sorties de la pharmacie',
+    feuille: 'Sorties',
+    periode: libellePeriodeSorties(),
+    lignes: lignesRecapSorties(),
+    note: `${FORMULE_STOCK}\n${EXPLICATION_FORMULE_STOCK}`,
+    formules: FORMULES_EXCEL_SORTIES,
+    // Pas de total pour les stocks, « Nb sorties » ni « Autres mouvements », comme à l'écran
+    total: {
+      produit: `TOTAL (${t.produits} produit(s))`,
+      entrees: t.entrees,
+      dispense: t.dispense,
+      retire: t.retire,
+      totalSorti: t.total,
+      ecart: t.ecartInventaire,
+      montant: t.valeur,
+    },
+    nomFichier: `sorties-pharmacie-${sortiesDebut.value || aujourdhui}_${sortiesFin.value || aujourdhui}`,
+  })
+}
+
+// Mise en forme Excel des colonnes de l'onglet Mouvements (texte par défaut)
+const TYPES_EXCEL_MOUVEMENTS = {
+  date: 'date',
+  unite: 'centre',
+  stockDebut: 'nombre',
+  entrees: 'nombre',
+  dispense: 'nombre',
+  retire: 'nombre',
+  totalSorti: 'nombre',
+  nbSorties: 'nombre',
+  stockActuel: 'nombre',
+  ecart: 'signe',
+  autresMouvements: 'signe',
+  quantite: 'signe',
+  montant: 'montant',
+}
+
+/** Export Excel mis en forme de l'onglet Mouvements. */
+async function exporterMouvementsXlsx({ colonnes, champs, lignes, total, formules = {}, ...options }) {
+  try {
+    await telechargerExcel({
+      ...options,
+      clinique: cliniqueNom.value,
+      colonnes: champs.map((c, i) => ({
+        cle: c,
+        titre: colonnes[i],
+        type: TYPES_EXCEL_MOUVEMENTS[c],
+        formule: formules[c],
+      })),
+      lignes: lignes.map((l) => champs.map((c) => l[c])),
+      total: champs.map((c) => total[c]),
+    })
+    toastSuccess(`${lignes.length} ligne(s) exportée(s) en Excel.`)
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 function imprimerSortiesPdf() {
@@ -3183,6 +3260,7 @@ function imprimerSortiesPdf() {
   imprimerZone({
     titre: 'Récapitulatif des sorties de la pharmacie',
     periode: libellePeriodeSorties(),
+    note: `${FORMULE_STOCK}. ${EXPLICATION_FORMULE_STOCK}`,
     colonnes: COLONNES_SORTIES.colonnes,
     champs: COLONNES_SORTIES.champs,
     lignes,
@@ -3277,23 +3355,23 @@ function colonnesMvt() {
 }
 
 function exporterMvtExcel() {
-  const { colonnes, champs } = colonnesMvt()
-  const lignes = lignesMvtExport().map((l) => {
-    const ligne = {}
-    champs.forEach((c, i) => {
-      ligne[colonnes[i]] = c === 'date' ? formatDateHeure(l.date) : l[c]
-    })
-    return ligne
-  })
+  const entrees = vueMouvements.value === 'entrees'
   const t = mvtStock.value.totaux
-  lignes.push({
-    Date: `TOTAL — ${libellePeriodeMvt()}`,
-    Produit: `${t.produits} produit(s), ${t.operations} opération(s)`,
-    Quantité: t.quantite,
-    Valeur: t.valeur,
+  const aujourdhui = isoJour(new Date())
+  return exporterMouvementsXlsx({
+    ...colonnesMvt(),
+    titre: entrees ? 'Entrées de stock — pharmacie' : 'Ajustements de stock (+ / −) — pharmacie',
+    feuille: entrees ? 'Entrées' : 'Ajustements',
+    periode: libellePeriodeMvt(),
+    lignes: lignesMvtExport(),
+    total: {
+      date: 'TOTAL',
+      produit: `${t.produits} produit(s), ${t.operations} opération(s)`,
+      quantite: t.quantite,
+      montant: t.valeur,
+    },
+    nomFichier: `${entrees ? 'entrees-stock' : 'ajustements-stock'}-${mvtDebut.value || aujourdhui}_${mvtFin.value || aujourdhui}`,
   })
-  const nom = vueMouvements.value === 'entrees' ? 'entrees-stock' : 'ajustements-stock'
-  exporterXlsx(lignes, `${nom}-${mvtDebut.value || isoJour(new Date())}_${mvtFin.value || isoJour(new Date())}`)
 }
 
 function imprimerMvtPdf() {
@@ -3798,7 +3876,7 @@ const detailFinancierTotal = computed(() =>
 )
 
 /** Colonnes numériques : leur somme apparaît dans la ligne TOTAL. */
-const CHAMPS_NUMERIQUES = ['quantite', 'ecart', 'montant', 'prixAchat', 'dispense', 'retire', 'totalSorti']
+const CHAMPS_NUMERIQUES = ['quantite', 'ecart', 'montant', 'prixAchat', 'entrees', 'dispense', 'retire', 'totalSorti']
 
 /** Somme de chaque colonne numérique du détail. */
 const detailFinancierSums = computed(() => {
@@ -3812,7 +3890,7 @@ const detailFinancierSums = computed(() => {
 /** Format d'une somme de colonne (montants en FCFA, quantités brutes). */
 function formatCelluleSomme(v, champ) {
   if (champ === 'montant' || champ === 'prixAchat') return `${Number(v ?? 0).toLocaleString('fr-FR')} F`
-  if (['dispense', 'retire', 'totalSorti'].includes(champ)) return `${v ?? 0}` // sorties : toujours positives
+  if (['entrees', 'dispense', 'retire', 'totalSorti'].includes(champ)) return `${v ?? 0}` // toujours positives
   return v > 0 ? `+${v}` : `${v}`
 }
 
@@ -4690,6 +4768,24 @@ onUnmounted(() => {
   font-weight: 800;
   background: #f1f5f9;
   text-align: right;
+}
+/* Tableaux de plus de 10 colonnes : texte et marges réduits pour tenir sur l'A4 */
+.pharma-fin-compact {
+  padding: 8px 0;
+}
+.pharma-fin-compact th,
+.pharma-fin-compact td {
+  font-size: 9px;
+  padding: 4px 3px;
+}
+.note-formule {
+  margin: 10px 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--primary-light);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
 }
 @media screen {
   #pharma-fin-print {
