@@ -237,20 +237,17 @@
         </div>
 
         <div class="toolbar">
-          <div class="champ-filtre">
-            <span class="champ-libelle">Date début</span>
-            <DateSaisie v-model="filtreDebut" class="search-input" style="max-width: 150px" @change="page = 1; chargerListe()" />
-          </div>
-          <div class="champ-filtre">
-            <span class="champ-libelle">Date fin</span>
-            <DateSaisie v-model="filtreFin" class="search-input" style="max-width: 150px" @change="page = 1; chargerListe()" />
-          </div>
+          <FiltresPeriode
+            v-model:debut="filtreDebut"
+            v-model:fin="filtreFin"
+            @change="page = 1; chargerListe()"
+          />
           <FiltresHeureUtilisateur
             v-model:heure-debut="listeHeureDebut"
             v-model:heure-fin="listeHeureFin"
             v-model:utilisateur-id="listeUtilisateur"
             libelle-utilisateur="Agent d'accueil"
-            :meme-jour="!filtreFin || filtreDebut === filtreFin"
+            :meme-jour="filtreDebut === filtreFin"
             @change="page = 1; chargerListe()"
           />
           <div class="champ-filtre champ-souple">
@@ -968,6 +965,8 @@ import PaginationBar from '../components/PaginationBar.vue'
 import SelectSearch from '../components/SelectSearch.vue'
 import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
+import FiltresPeriode from '../components/FiltresPeriode.vue'
+import { jourLocal } from '../utils/dates'
 
 const auth = useAuthStore()
 // Onglets autorisés par utilisateur (Paramétrage → Utilisateurs) : codes ACCUEIL.<ONGLET>
@@ -1034,8 +1033,9 @@ function ongletParDefaut() {
   const cles = ['formulaire', 'attente', 'terminee', 'historique']
   return auth.premierOnglet('ACCUEIL', posteConstante.value ? cles.slice(1) : cles)
 }
-const filtreDebut = ref('')
-const filtreFin = ref('')
+// Historique : données du jour par défaut
+const filtreDebut = ref(jourLocal())
+const filtreFin = ref(jourLocal())
 
 // Filtres facultatifs : heures et utilisateur (combinables avec la date)
 const listeHeureDebut = ref('')
@@ -1427,6 +1427,9 @@ watch(() => form.numeroCni, detecterPatientIdentifiant)
 
 function changerOnglet(o) {
   onglet.value = o
+  // L'historique s'ouvre toujours sur les données du jour (même si la page est restée ouverte la veille)
+  filtreDebut.value = jourLocal()
+  filtreFin.value = jourLocal()
   page.value = 1
   chargerListe()
 }
@@ -1478,8 +1481,9 @@ async function chargerCompteurs() {
       http.get('/accueil/passages', {
         params: {
           cliniqueId: cliniqueId.value,
-          debut: filtreDebut.value || undefined,
-          fin: filtreFin.value || undefined,
+          // Hors de l'onglet Historique : total du jour
+          debut: (onglet.value === 'historique' ? filtreDebut.value : jourLocal()) || undefined,
+          fin: (onglet.value === 'historique' ? filtreFin.value : jourLocal()) || undefined,
           heureDebut: listeHeureDebut.value || undefined,
           heureFin: listeHeureFin.value || undefined,
           utilisateurId: listeUtilisateur.value || undefined,
@@ -1853,10 +1857,6 @@ onMounted(async () => {
   resetForm()
   // Listes déroulantes (profession, motif) de la clinique
   chargerListesParams(cliniqueId.value)
-  // Historique : du jour et des 30 derniers jours par défaut (aujourd'hui inclus)
-  const aujourdHui = new Date()
-  filtreFin.value = aujourdHui.toISOString().slice(0, 10)
-  filtreDebut.value = new Date(aujourdHui.getTime() - 30 * 24 * 3600 * 1000).toISOString().slice(0, 10)
   chargerListe()
   // Affichage en temps réel : rafraîchissement automatique des listes
   refreshTimer = setInterval(() => {

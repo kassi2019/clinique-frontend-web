@@ -570,7 +570,7 @@
               <button
                 class="btn btn-sm"
                 :class="vueMouvements === 'produit' ? 'btn-primary' : 'btn-outline'"
-                @click="vueMouvements = 'produit'"
+                @click="ouvrirHistoriqueProduit"
               >
                 📜 Historique d'un produit
               </button>
@@ -685,6 +685,25 @@
                 placeholder="— Choisir un médicament —"
                 @update:model-value="chargerMouvementsMed"
               />
+              <FiltresPeriode
+                v-model:debut="prodDebut"
+                v-model:fin="prodFin"
+                @change="chargerMouvementsMed"
+              />
+              <FiltresHeureUtilisateur
+                v-model:heure-debut="prodHeureDebut"
+                v-model:heure-fin="prodHeureFin"
+                v-model:utilisateur-id="prodUtilisateur"
+                :meme-jour="prodDebut === prodFin"
+                @change="chargerMouvementsMed"
+              />
+              <div class="champ-filtre">
+                <span class="champ-libelle">Type</span>
+                <select v-model="prodType" style="max-width: 200px" @change="chargerMouvementsMed">
+                  <option value="">Tous les types</option>
+                  <option v-for="(libelle, code) in LIBELLES_TYPE_MVT" :key="code" :value="code">{{ libelle }}</option>
+                </select>
+              </div>
             </div>
           </template>
         </div>
@@ -910,10 +929,12 @@
           <div v-if="recapSorties.lignes.length === 0" class="empty-state">
             Aucune sortie sur cette période.
           </div>
-          <p v-if="recapSorties.lignes.length" class="note-formule">
-            🧮 <strong>{{ FORMULE_STOCK }}</strong><br />
-            {{ EXPLICATION_FORMULE_STOCK }}
-          </p>
+          <div v-if="recapSorties.lignes.length" class="note-formule">
+            <span>🧮 <strong>{{ FORMULE_STOCK }}</strong></span>
+            <button class="btn btn-outline btn-sm" title="Explication de chaque colonne" @click="aideRecapVisible = true">
+              ❓ Comprendre le tableau
+            </button>
+          </div>
           <div v-if="recapSorties.lignes.length" class="table-wrap">
             <table v-data-table="'pharmacie-stocks-recap'">
               <thead>
@@ -1078,7 +1099,7 @@
         <!-- ── MOUVEMENTS : historique par médicament ── -->
         <template v-else>
           <div v-if="mouvements.length === 0" class="empty-state">
-            Choisissez un médicament pour voir ses mouvements.
+            {{ mouvementMedId ? 'Aucun mouvement de ce produit sur cette période.' : 'Choisissez un médicament pour voir ses mouvements.' }}
           </div>
           <div v-else class="table-wrap">
             <table v-data-table="'pharmacie-stocks-mouvements'">
@@ -2148,12 +2169,15 @@
         <div class="recu-foot">Merci de votre visite</div>
       </div>
     </div>
+    <AideRecapSorties v-if="aideRecapVisible" :formule="FORMULE_STOCK" @fermer="aideRecapVisible = false" />
   </div>
 </template>
 
 <script setup>
+import AideRecapSorties from '../components/AideRecapSorties.vue'
 import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
+import FiltresPeriode from '../components/FiltresPeriode.vue'
 import SelectSearch from '../components/SelectSearch.vue'
 import { quantiteDemandee } from '../utils/quantite'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
@@ -3114,6 +3138,7 @@ const RECAP_SORTIES_VIDE = {
   totaux: { produits: 0, entrees: 0, dispense: 0, retire: 0, total: 0, ecartInventaire: 0, valeur: 0 },
 }
 const recapSorties = ref(RECAP_SORTIES_VIDE)
+const aideRecapVisible = ref(false) // fenêtre « Comprendre le tableau »
 
 async function chargerRecapSorties() {
   try {
@@ -3162,7 +3187,8 @@ const COLONNES_SORTIES = {
     'ecart', 'autresMouvements', 'stockActuel', 'montant',
   ],
 }
-// Explication du stock actuel : affichée à l'écran, dans le PDF et dans l'Excel
+// Formule : à l'écran, dans le PDF et l'Excel. Son explication : PDF et Excel seulement
+// (à l'écran, elle est dans la fenêtre AideRecapSorties)
 const FORMULE_STOCK =
   'Stock actuel = Stock début + Entrées − Total sorti + Écart inventaire + Autres mouvements'
 const EXPLICATION_FORMULE_STOCK =
@@ -3387,11 +3413,36 @@ function imprimerMvtPdf() {
   })
 }
 
+// Historique d'un produit : données du jour par défaut
+const prodDebut = ref(jourLocal())
+const prodFin = ref(jourLocal())
+const prodHeureDebut = ref('')
+const prodHeureFin = ref('')
+const prodUtilisateur = ref('')
+const prodType = ref('')
+
+function ouvrirHistoriqueProduit() {
+  vueMouvements.value = 'produit'
+  prodDebut.value = jourLocal()
+  prodFin.value = jourLocal()
+  chargerMouvementsMed()
+}
+
 async function chargerMouvementsMed() {
   mouvements.value = []
   if (!mouvementMedId.value) return
   try {
-    const { data } = await http.get(`/pharmacie/mouvements/${mouvementMedId.value}`)
+    const { data } = await http.get(`/pharmacie/mouvements/${mouvementMedId.value}`, {
+      params: {
+        // Aucune date = aujourd'hui
+        debut: prodDebut.value || (prodFin.value ? undefined : jourLocal()),
+        fin: prodFin.value || undefined,
+        heureDebut: prodHeureDebut.value || undefined,
+        heureFin: prodHeureFin.value || undefined,
+        utilisateurId: prodUtilisateur.value || undefined,
+        type: prodType.value || undefined,
+      },
+    })
     mouvements.value = data
   } catch {
     mouvements.value = []
@@ -4779,6 +4830,11 @@ onUnmounted(() => {
   padding: 4px 3px;
 }
 .note-formule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
   margin: 10px 0;
   padding: 10px 14px;
   font-size: 13px;

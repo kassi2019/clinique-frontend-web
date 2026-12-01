@@ -46,10 +46,7 @@
         <button
           v-if="voirOnglet('historique')" class="tab-btn"
           :class="{ active: onglet === 'historique' }"
-          @click="
-            onglet = 'historique';
-            chargerHistorique();
-          "
+          @click="ouvrirHistorique"
         >
           Historique
         </button>
@@ -460,21 +457,18 @@
           <h2>Historique des examens réalisés (§12)</h2>
         </div>
         <div class="toolbar">
-          <div class="champ-filtre">
-            <span class="champ-libelle">Jour</span>
-            <DateSaisie
-              v-model="jourFiltre"
-              class="search-input"
-              style="max-width: 170px"
-              @change="chargerHistorique"
-            />
-          </div>
+          <FiltresPeriode
+            v-model:debut="histoDebut"
+            v-model:fin="histoFin"
+            @change="filtrerHistorique"
+          />
           <FiltresHeureUtilisateur
             v-model:heure-debut="histoHeureDebut"
             v-model:heure-fin="histoHeureFin"
             v-model:utilisateur-id="histoUtilisateur"
+            :meme-jour="histoDebut === histoFin"
             libelle-utilisateur="Utilisateur"
-            @change="chargerHistorique"
+            @change="filtrerHistorique"
           />
           <div class="champ-filtre champ-souple">
             <span class="champ-libelle">Recherche</span>
@@ -486,6 +480,15 @@
               @input="onRechercheHisto"
             />
           </div>
+          <div class="champ-filtre">
+            <span class="champ-libelle">Statut</span>
+            <select v-model="statutFiltre" class="search-input" style="max-width: 180px" @change="filtrerHistorique">
+              <option value="">Tous statuts</option>
+              <option value="RESULTATS">Résultats saisis</option>
+              <option value="VALIDE">Validé</option>
+            </select>
+          </div>
+          <span class="count-pill">{{ historique.total }} examen(s)</span>
         </div>
 
         <div class="table-wrap">
@@ -534,7 +537,7 @@
               </tr>
               <tr v-if="historique.data.length === 0">
                 <td colspan="6" class="empty-state">
-                  Aucun examen enregistré ce jour.
+                  Aucun examen sur cette période.
                 </td>
               </tr>
             </tbody>
@@ -839,6 +842,8 @@
 <script setup>
 import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
+import FiltresPeriode from "../components/FiltresPeriode.vue";
+import { jourLocal } from "../utils/dates";
 import {
   computed,
   nextTick,
@@ -921,7 +926,10 @@ const crForm = reactive({
 const crEnCours = ref(false);
 
 // ---- Historique ----
-const jourFiltre = ref(new Date().toISOString().slice(0, 10));
+// Données du jour par défaut
+const histoDebut = ref(jourLocal());
+const histoFin = ref(jourLocal());
+const statutFiltre = ref("");
 
 // Filtres facultatifs : heures et utilisateur (combinables avec la date)
 const histoHeureDebut = ref('')
@@ -1293,11 +1301,27 @@ function onRechercheHisto() {
   }, 300);
 }
 
+/** Ouverture de l'onglet : toujours sur les données du jour. */
+function ouvrirHistorique() {
+  onglet.value = "historique";
+  histoDebut.value = jourLocal();
+  histoFin.value = jourLocal();
+  filtrerHistorique();
+}
+
+/** Filtre modifié : retour à la première page. */
+function filtrerHistorique() {
+  page.value = 1;
+  chargerHistorique();
+}
+
 async function chargerHistorique() {
   try {
     const { data } = await http.get("/imagerie/examens", {
       params: {
-        jour: jourFiltre.value,
+        debut: histoDebut.value || undefined,
+        fin: histoFin.value || undefined,
+        statut: statutFiltre.value || undefined,
         heureDebut: histoHeureDebut.value || undefined,
         heureFin: histoHeureFin.value || undefined,
         utilisateurId: histoUtilisateur.value || undefined,

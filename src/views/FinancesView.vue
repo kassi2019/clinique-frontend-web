@@ -447,7 +447,7 @@ const auth = useAuthStore()
 // Onglets autorisés par utilisateur (Paramétrage → Utilisateurs) : codes FINANCES.<ONGLET>
 const voirOnglet = (cle) => auth.canAccessOnglet(`FINANCES.${cle.toUpperCase()}`)
 // Gestion de la paie : visible si au moins un de ses sous-onglets est autorisé
-const voirPaie = computed(() => ['paie_mois', 'paie_salaires', 'paie_historique'].some(voirOnglet))
+const voirPaie = computed(() => ['paie_mois', 'paie_salaires', 'paie_historique', 'paie_parametres'].some(voirOnglet))
 const router = useRouter()
 const cliniqueId = computed(() => auth.user?.clinique?.id ?? null)
 const cliniqueNom = computed(() => auth.user?.clinique?.nom || 'Gestion Clinique')

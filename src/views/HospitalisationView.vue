@@ -35,7 +35,7 @@
         <button
           v-if="voirOnglet('historique')" class="tab-btn"
           :class="{ active: onglet === 'historique' }"
-          @click="onglet = 'historique'; chargerHistorique()"
+          @click="ouvrirHistorique"
         >
           Historique
         </button>
@@ -235,21 +235,20 @@
       <section v-else class="card">
         <div class="card-header"><h2>Historique des hospitalisations (§13)</h2></div>
         <div class="toolbar">
-          <div class="champ-filtre">
-            <span class="champ-libelle">Jour d'entrée</span>
-            <DateSaisie
-              v-model="jourFiltre"
-              class="search-input"
-              style="max-width: 170px"
-              @change="chargerHistorique"
-            />
-          </div>
+          <FiltresPeriode
+            v-model:debut="histoDebut"
+            v-model:fin="histoFin"
+            libelle-debut="Entrée du"
+            libelle-fin="Entrée au"
+            @change="filtrerHistorique"
+          />
           <FiltresHeureUtilisateur
             v-model:heure-debut="histoHeureDebut"
             v-model:heure-fin="histoHeureFin"
             v-model:utilisateur-id="histoUtilisateur"
+            :meme-jour="histoDebut === histoFin"
             libelle-utilisateur="Agent"
-            @change="chargerHistorique"
+            @change="filtrerHistorique"
           />
           <div class="champ-filtre champ-souple">
             <span class="champ-libelle">Recherche</span>
@@ -263,12 +262,13 @@
           </div>
           <div class="champ-filtre">
             <span class="champ-libelle">Statut</span>
-            <select v-model="statutFiltre" class="search-input" style="max-width: 150px" @change="chargerHistorique">
+            <select v-model="statutFiltre" class="search-input" style="max-width: 150px" @change="filtrerHistorique">
               <option value="">Tous statuts</option>
               <option value="EN_COURS">En cours</option>
               <option value="SORTI">Sortis</option>
             </select>
           </div>
+          <span class="count-pill">{{ historique.total }} séjour(s)</span>
         </div>
 
         <div class="table-wrap">
@@ -310,7 +310,7 @@
                 </td>
               </tr>
               <tr v-if="historique.data.length === 0">
-                <td colspan="7" class="empty-state">Aucun séjour enregistré ce jour.</td>
+                <td colspan="7" class="empty-state">Aucun séjour sur cette période.</td>
               </tr>
             </tbody>
           </table>
@@ -387,8 +387,9 @@
 
 <script setup>
 import DateHeureSaisie from '../components/DateHeureSaisie.vue'
-import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
+import FiltresPeriode from '../components/FiltresPeriode.vue'
+import { jourLocal } from '../utils/dates'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
@@ -432,7 +433,9 @@ const saving = ref(false)
 let refreshTimer = null
 
 // ---- Historique ----
-const jourFiltre = ref(new Date().toISOString().slice(0, 10))
+// Données du jour par défaut
+const histoDebut = ref(jourLocal())
+const histoFin = ref(jourLocal())
 
 // Filtres facultatifs : heures et utilisateur (combinables avec la date)
 const histoHeureDebut = ref('')
@@ -648,11 +651,26 @@ function onRechercheHisto() {
   }, 300)
 }
 
+/** Ouverture de l'onglet : toujours sur les données du jour. */
+function ouvrirHistorique() {
+  onglet.value = 'historique'
+  histoDebut.value = jourLocal()
+  histoFin.value = jourLocal()
+  filtrerHistorique()
+}
+
+/** Filtre modifié : retour à la première page. */
+function filtrerHistorique() {
+  page.value = 1
+  chargerHistorique()
+}
+
 async function chargerHistorique() {
   try {
     const { data } = await http.get('/hospitalisation/sejours', {
       params: {
-        jour: jourFiltre.value,
+        debut: histoDebut.value || undefined,
+        fin: histoFin.value || undefined,
         heureDebut: histoHeureDebut.value || undefined,
         heureFin: histoHeureFin.value || undefined,
         utilisateurId: histoUtilisateur.value || undefined,

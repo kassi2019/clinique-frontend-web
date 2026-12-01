@@ -8,6 +8,8 @@
       paiement, état de la paie (impression / Excel) ;
     - Salaires de base : salaire mensuel de chaque membre du personnel ;
     - Historique par agent : bulletins d'une personne sur une année.
+  Bouton « ⚙️ Paramètres » (ParametresPaie.vue) : libellés des primes et retenues,
+  chacun rattaché à son type ; seuls ces libellés se choisissent dans un bulletin.
   Cycle d'un bulletin : BROUILLON (modifiable) -> VALIDÉ -> PAYÉ (date + mode).
   Pas de calcul automatique des cotisations (CNPS, ITS…). Les agents payés à la
   vacation restent dans l'onglet « Fiches de vacation ».
@@ -28,6 +30,9 @@
         </button>
         <button v-if="voir.historique" class="sous-onglet" :class="{ actif: sousOnglet === 'historique' }" @click="ouvrirHistorique">
           🕘 Historique par agent
+        </button>
+        <button v-if="voir.parametres" class="sous-onglet" title="Libellés des primes et retenues" @click="ouvrirParametres">
+          ⚙️ Paramètres
         </button>
       </nav>
     </div>
@@ -174,7 +179,7 @@
     </template>
 
     <!-- ═══════════ HISTORIQUE PAR AGENT ═══════════ -->
-    <template v-else>
+    <template v-else-if="sousOnglet === 'historique'">
       <div class="toolbar">
         <SelectSearch v-model="historiqueAgentId" :options="optionsAgents" placeholder="Choisir un membre du personnel…" class="champ-agent" @update:model-value="chargerHistorique" />
         <div class="champ-filtre">
@@ -219,7 +224,10 @@
         </table>
       </div>
     </template>
+    <div v-else class="empty-state">Cliquez sur « ⚙️ Paramètres » pour gérer les libellés des primes et retenues.</div>
   </section>
+
+  <ParametresPaie v-if="parametresOuverts" :libelles="libelles" :recharger="chargerLibelles" @fermer="parametresOuverts = false" />
 
   <!-- ═══════════ Fenêtre : nouveau bulletin pour une personne ═══════════ -->
   <div v-if="choixPersonne" class="modal-backdrop">
@@ -263,16 +271,18 @@
           <tbody>
             <tr v-for="(l, i) in saisie.lignes" :key="i">
               <td>
-                <select v-if="modifiable" v-model="l.type">
-                  <option value="PRIME">Prime / indemnité</option>
-                  <option value="RETENUE">Retenue</option>
-                </select>
-                <span v-else class="badge" :class="l.type === 'PRIME' ? 'badge-success' : 'badge-warning'">
-                  {{ l.type === 'PRIME' ? 'Prime' : 'Retenue' }}
+                <!-- Type fixé par le bouton « ＋ Prime » ou « ＋ Retenue » -->
+                <span class="badge" :class="l.type === 'PRIME' ? 'badge-success' : 'badge-warning'">
+                  {{ l.type === 'PRIME' ? 'Prime / indemnité' : 'Retenue' }}
                 </span>
               </td>
               <td>
-                <input v-if="modifiable" v-model="l.libelle" class="majuscules" maxlength="100" list="libelles-paie" placeholder="ex. PRIME DE TRANSPORT" />
+                <SelectSearch
+                  v-if="modifiable"
+                  v-model="l.libelle"
+                  :options="optionsLibelles[l.type]"
+                  :placeholder="l.type === 'PRIME' ? 'Choisir une prime…' : 'Choisir une retenue…'"
+                />
                 <span v-else>{{ l.libelle }}</span>
               </td>
               <td class="num">
@@ -289,9 +299,6 @@
           </tbody>
         </table>
       </div>
-      <datalist id="libelles-paie">
-        <option v-for="l in LIBELLES" :key="l" :value="l" />
-      </datalist>
       <div v-if="modifiable" class="ajouts">
         <button class="btn btn-outline btn-sm" @click="ajouterLigne('PRIME')">＋ Prime</button>
         <button class="btn btn-outline btn-sm" @click="ajouterLigne('RETENUE')">＋ Retenue</button>
@@ -481,6 +488,7 @@ import * as XLSX from 'xlsx'
 import ChampMontant from '../../components/ChampMontant.vue'
 import DateSaisie from '../../components/DateSaisie.vue'
 import SelectSearch from '../../components/SelectSearch.vue'
+import ParametresPaie from './ParametresPaie.vue'
 import http from '../../api/http'
 import { useAuthStore } from '../../stores/auth'
 import { confirmer, toastError, toastSuccess } from '../../utils/notifications'
@@ -501,17 +509,6 @@ const MODES_PAIEMENT = [
   { id: 'MOBILE_MONEY', libelle: 'Mobile money' },
   { id: 'CHEQUE', libelle: 'Chèque' },
 ]
-/** Libellés proposés (on peut en saisir d'autres). */
-const LIBELLES = [
-  'PRIME DE TRANSPORT',
-  'PRIME DE RENDEMENT',
-  'PRIME DE GARDE',
-  'HEURES SUPPLÉMENTAIRES',
-  'INDEMNITÉ DE LOGEMENT',
-  'AVANCE SUR SALAIRE',
-  'ABSENCE',
-  'REMBOURSEMENT DE PRÊT',
-]
 
 // ── Formats ──
 const montant = (x) => `${Math.round(Number(x ?? 0)).toLocaleString('fr-FR')} F`
@@ -529,14 +526,33 @@ const nomAgent = (p) => `${p?.nom ?? ''} ${p?.prenom ?? ''}`.trim()
 const initiales = (p) => `${(p?.nom ?? '?')[0] ?? ''}${(p?.prenom ?? '')[0] ?? ''}`.toUpperCase()
 const somme = (liste, champ) => liste.reduce((s, b) => s + Number(b[champ] || 0), 0)
 
-// Sous-onglets autorisés (Paramétrage → Utilisateurs) : FINANCES.PAIE_MOIS / _SALAIRES / _HISTORIQUE
+// Sous-onglets autorisés (Paramétrage → Utilisateurs) : FINANCES.PAIE_MOIS / _SALAIRES / _HISTORIQUE / _PARAMETRES
 const auth = useAuthStore()
 const voir = {
   mois: auth.canAccessOnglet('FINANCES.PAIE_MOIS'),
   salaires: auth.canAccessOnglet('FINANCES.PAIE_SALAIRES'),
   historique: auth.canAccessOnglet('FINANCES.PAIE_HISTORIQUE'),
+  parametres: auth.canAccessOnglet('FINANCES.PAIE_PARAMETRES'),
 }
-const sousOnglet = ref(['mois', 'salaires', 'historique'].find((c) => voir[c]) ?? 'mois')
+// '' = droit aux seuls paramètres : aucun sous-onglet à afficher
+const sousOnglet = ref(['mois', 'salaires', 'historique'].find((c) => voir[c]) ?? '')
+
+// ═══════════ Paramètres : libellés des primes et retenues ═══════════
+const libelles = ref([])
+const parametresOuverts = ref(false)
+
+async function chargerLibelles() {
+  try {
+    const { data } = await http.get('/finances/paie/libelles')
+    libelles.value = data
+  } catch (e) {
+    toastError(e.response?.data?.message || 'Libellés des primes et retenues indisponibles.')
+  }
+}
+function ouvrirParametres() {
+  parametresOuverts.value = true
+  chargerLibelles()
+}
 
 // ═══════════ Personnel + salaires de base ═══════════
 const personnel = ref([])
@@ -811,7 +827,20 @@ function ouvrir(b) {
   ouvert.value = b
   saisie.value = copie(b)
   paiement.value = { datePaiement: aujourdhui(), modePaiement: 'ESPECES' }
+  chargerLibelles()
 }
+/**
+ * Libellés proposés par type : ceux actifs du paramétrage, plus ceux déjà enregistrés
+ * dans ce bulletin (le paramétrage a pu changer depuis).
+ */
+const optionsLibelles = computed(() => {
+  const pour = (type) => {
+    const actifs = libelles.value.filter((l) => l.actif)
+    const noms = [...actifs, ...(ouvert.value?.lignes ?? [])].filter((l) => l.type === type).map((l) => l.libelle)
+    return [...new Set(noms)].map((nom) => ({ value: nom, label: nom }))
+  }
+  return { PRIME: pour('PRIME'), RETENUE: pour('RETENUE') }
+})
 const totauxSaisie = computed(() => {
   const s = (type) => saisie.value.lignes.filter((l) => l.type === type).reduce((t, l) => t + Number(l.montant || 0), 0)
   const base = Number(saisie.value.salaireBase || 0)
@@ -900,7 +929,7 @@ function ouvrirMois() {
 
 onMounted(() => {
   if (sousOnglet.value === 'mois') chargerMois()
-  else chargerPersonnel()
+  else if (sousOnglet.value) chargerPersonnel()
 })
 </script>
 
@@ -1056,8 +1085,7 @@ onMounted(() => {
 }
 /* Champs saisis hors d'un .field : même apparence que les formulaires de l'application */
 .champ-montant,
-.lignes-bulletin input,
-.lignes-bulletin select {
+.lignes-bulletin input {
   padding: 7px 10px;
   font-size: 14px;
   font-family: inherit;
@@ -1067,8 +1095,7 @@ onMounted(() => {
   border-radius: var(--radius);
 }
 .champ-montant:focus,
-.lignes-bulletin input:focus,
-.lignes-bulletin select:focus {
+.lignes-bulletin input:focus {
   outline: 2px solid var(--primary);
   outline-offset: -1px;
   border-color: var(--primary);
@@ -1124,10 +1151,6 @@ onMounted(() => {
 .ligne-base label {
   margin: 0;
   font-weight: 600;
-}
-.lignes-bulletin select,
-.lignes-bulletin input:not(.champ-montant) {
-  width: 100%;
 }
 .majuscules {
   text-transform: uppercase;

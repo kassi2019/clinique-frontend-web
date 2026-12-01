@@ -1341,7 +1341,31 @@
               </ul>
             </div>
           </div>
-          <div v-if="historiquePatient.length > 0" class="table-wrap">
+          <!-- Dossier complet par défaut : le médecin doit voir tous les passages ; les filtres réduisent la liste -->
+          <div v-if="historiquePatient.length > 0" class="toolbar">
+            <FiltresPeriode v-model:debut="dossierDebut" v-model:fin="dossierFin" avec-tout />
+            <div class="champ-filtre champ-souple">
+              <span class="champ-libelle">Recherche</span>
+              <input
+                v-model="dossierRecherche"
+                class="search-input"
+                type="text"
+                placeholder="Diagnostic, motif, N° de passage, médecin…"
+              />
+            </div>
+            <div class="champ-filtre">
+              <span class="champ-libelle">Service</span>
+              <select v-model="dossierService" class="search-input" style="max-width: 200px">
+                <option value="">Tous les services</option>
+                <option v-for="s in dossierServices" :key="s" :value="s">{{ s }}</option>
+              </select>
+            </div>
+            <span class="count-pill">{{ historiqueFiltre.length }} / {{ historiquePatient.length }} consultation(s)</span>
+          </div>
+          <div v-if="historiquePatient.length > 0 && historiqueFiltre.length === 0" class="empty-state">
+            Aucune consultation ne correspond aux filtres.
+          </div>
+          <div v-else-if="historiquePatient.length > 0" class="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -1354,7 +1378,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="h in historiquePatient" :key="h.id">
+                <tr v-for="h in historiqueFiltre" :key="h.id">
                   <td>{{ formatDateFr(h.createdAt) }}</td>
                   <td>
                     <button class="btn-lien" title="Voir ce que le patient a reçu (ordonnance, examens, résultats)" @click="ouvrirHistoriqueDetail(h)">
@@ -2546,6 +2570,8 @@
 import DateHeureSaisie from '../components/DateHeureSaisie.vue'
 import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
+import FiltresPeriode from '../components/FiltresPeriode.vue'
+import { jourLocal } from '../utils/dates'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -3278,6 +3304,40 @@ const fichesPassage = computed(() => detail.value?.passage?.fiches ?? [])
 
 /** Consultations antérieures du patient (historique enrichi : médicaments + examens + fiches). */
 const historiquePatient = computed(() => detail.value?.historique ?? [])
+
+// Filtres de l'onglet Historique (aucun par défaut : dossier complet du patient)
+const dossierDebut = ref('')
+const dossierFin = ref('')
+const dossierRecherche = ref('')
+const dossierService = ref('')
+const dossierServices = computed(() =>
+  [...new Set(historiquePatient.value.map((h) => h.passage?.service?.nom).filter(Boolean))].sort(),
+)
+const historiqueFiltre = computed(() => {
+  const norm = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const q = norm(dossierRecherche.value.trim())
+  return historiquePatient.value.filter((h) => {
+    const jour = jourLocal(new Date(h.createdAt))
+    if (dossierDebut.value && jour < dossierDebut.value) return false
+    if (dossierFin.value && jour > dossierFin.value) return false
+    if (dossierService.value && h.passage?.service?.nom !== dossierService.value) return false
+    if (!q) return true
+    const medecin = h.medecin?.personnel
+    return norm(
+      [h.diagnostic, h.motif, h.passage?.numeroOrdre, medecin?.nom, medecin?.prenom].join(' '),
+    ).includes(q)
+  })
+})
+// Changement de patient : les filtres du dossier précédent ne doivent rien masquer
+watch(
+  () => detail.value?.passage?.id,
+  () => {
+    dossierDebut.value = ''
+    dossierFin.value = ''
+    dossierRecherche.value = ''
+    dossierService.value = ''
+  },
+)
 
 /**
  * Synthèse du dossier, tous passages confondus : antécédents connus, diagnostics
