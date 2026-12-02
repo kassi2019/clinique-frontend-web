@@ -352,7 +352,17 @@
   <!-- ═══════════ Feuilles A4 imprimables ═══════════ -->
   <Teleport to="body">
     <div v-if="impression" id="paie-print" class="paie-print">
-      <div class="a4">
+      <!-- Le bulletin sort en deux exemplaires identiques sur la même feuille (ligne ✂ au milieu) -->
+      <div
+        v-for="exemplaire in impression.type === 'bulletin' ? 2 : 1"
+        :key="exemplaire"
+        class="a4"
+        :class="{
+          'a4-demi': impression.type === 'bulletin',
+          'a4-serre': impression.type === 'bulletin' && impression.b.lignes.length > 5,
+        }"
+      >
+        <div v-if="exemplaire === 2" class="a4-coupe" aria-hidden="true">✂</div>
         <h1 class="a4-clinique">{{ cliniqueNom }}</h1>
 
         <!-- Bulletin de paie -->
@@ -483,7 +493,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import * as XLSX from 'xlsx'
 import ChampMontant from '../../components/ChampMontant.vue'
 import DateSaisie from '../../components/DateSaisie.vue'
@@ -906,10 +916,35 @@ async function payerBulletin() {
 
 // ═══════════ Impressions A4 et Excel ═══════════
 const impression = ref(null)
+
+// Marges réduites le temps d'imprimer un bulletin (2 exemplaires par feuille). Une page nommée
+// (@page xxx) est sans effet sur #paie-print (position absolue) ; une règle @page permanente
+// changerait les autres impressions de l'application : elle est donc retirée après l'impression.
+let styleMarges = null
+function retirerMarges() {
+  styleMarges?.remove()
+  styleMarges = null
+}
+function reduireMarges() {
+  retirerMarges()
+  styleMarges = document.createElement('style')
+  styleMarges.textContent = '@page { margin: 8mm 12mm; }'
+  document.head.appendChild(styleMarges)
+}
+onMounted(() => window.addEventListener('afterprint', retirerMarges))
+onUnmounted(() => {
+  window.removeEventListener('afterprint', retirerMarges)
+  retirerMarges()
+})
+
 async function lancerImpression(contenu) {
   impression.value = contenu
   await nextTick()
-  setTimeout(() => window.print(), 300)
+  setTimeout(() => {
+    if (contenu.type === 'bulletin') reduireMarges()
+    else retirerMarges()
+    window.print()
+  }, 300)
 }
 const imprimerBulletin = (b) => lancerImpression({ type: 'bulletin', b })
 const imprimerEtat = () => lancerImpression({ type: 'etat', lignes: [...bulletinsAffiches.value] })
@@ -1261,5 +1296,84 @@ onMounted(() => {
 .a4-sign small {
   font-weight: 400;
   color: #64748b;
+}
+
+/* ── Bulletin : deux exemplaires identiques par feuille A4 ── */
+.a4-demi {
+  box-sizing: border-box;
+  font-size: 11px;
+  line-height: 1.3;
+  break-inside: avoid; /* un bulletin très long passe entier sur la feuille suivante */
+}
+.a4-demi table {
+  font-size: inherit; /* sinon 14px (style général des tableaux) */
+}
+.a4-demi th {
+  font-size: 10px;
+}
+.a4-demi .a4-clinique {
+  margin-bottom: 5px;
+  padding-bottom: 3px;
+  font-size: 14px;
+}
+.a4-demi .a4-titre {
+  margin-bottom: 2px;
+  font-size: 12.5px;
+}
+.a4-demi .a4-numero {
+  margin-bottom: 6px;
+}
+.a4-demi th,
+.a4-demi td {
+  padding: 2px 6px;
+}
+.a4-demi .a4-encadres {
+  align-items: flex-start;
+  margin-bottom: 7px;
+}
+.a4-demi .a4-net td {
+  font-size: 12px;
+}
+.a4-demi .a4-obs {
+  margin-top: 5px;
+}
+.a4-demi .a4-sign {
+  margin-top: 8px;
+}
+.a4-demi .a4-sign div {
+  max-width: none; /* les deux cadres se partagent toute la largeur */
+  padding: 5px 8px 60px;
+  font-size: 15px;
+  text-align: center;
+}
+.a4-demi .a4-sign small {
+  font-size: 13px;
+  color: #111;
+}
+/* Plus de 5 primes/retenues : lignes resserrées pour garder les deux exemplaires sur la feuille */
+.a4-serre {
+  font-size: 10px;
+  line-height: 1.2;
+}
+.a4-serre th,
+.a4-serre td {
+  padding: 1px 6px;
+}
+.a4-serre .a4-sign div {
+  padding-bottom: 48px;
+}
+.a4-coupe {
+  margin-bottom: 4mm;
+  font-size: 12px;
+  line-height: 1;
+  color: #475569;
+  border-bottom: 1px dashed #64748b;
+}
+@media print {
+  /* Le 1er exemplaire occupe la demi-page du haut : la ligne ✂ tombe au milieu de la feuille.
+     !important : la règle globale d'impression remet min-height à 0. */
+  #paie-print .a4-demi:first-child {
+    min-height: 137mm !important;
+  }
 }
 </style>
