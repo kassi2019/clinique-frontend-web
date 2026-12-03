@@ -1,7 +1,10 @@
 /**
  * Export Excel mis en forme (couleurs, bordures, largeurs, filtres, impression A4).
  * ExcelJS est chargé à la demande : la bibliothèque « xlsx » (gratuite) n'écrit pas les styles.
+ * Tous les exports Excel de l'application passent par ici pour garder le même design.
  */
+import { useAuthStore } from '../stores/auth'
+
 const POLICE = 'Calibri'
 const COULEURS = {
   primaire: 'FF0E7490',
@@ -50,16 +53,29 @@ function largeurColonne(colonne, index, lignes, total) {
  *  - lignes   : tableau de lignes, chaque ligne étant un tableau de valeurs
  *  - total    : valeurs de la ligne de total (facultatif) ; les nombres deviennent des SOMME()
  *  - note     : explication affichée sous la période (facultatif)
+ *  - periode  : facultatif ; clinique : par défaut celle de l'utilisateur connecté
+ *  - feuilles : [{ feuille, titre, colonnes, lignes, total, note }] pour un classeur à
+ *    plusieurs onglets (sinon une seule feuille décrite par les options ci-dessus)
  */
-export async function construireClasseur({ clinique, titre, periode, feuille, colonnes, lignes, total, note }) {
+export async function construireClasseur({ feuilles, ...options }) {
   const module = await import('exceljs')
   const ExcelJS = module.default ?? module
+  const clinique = options.clinique || nomCliniqueConnectee()
   const classeur = new ExcelJS.Workbook()
   classeur.creator = clinique
   classeur.created = new Date()
+  // Plusieurs feuilles : chacune hérite des options communes (clinique, période…)
+  for (const f of feuilles ?? [options]) ajouterFeuille(classeur, { ...options, ...f, clinique })
+  return classeur
+}
 
+/** Nom Excel valide (31 caractères, sans : \ / ? * [ ]). */
+const nomFeuille = (nom) => String(nom || 'Feuille').replace(/[:\\/?*[\]]/g, '-').slice(0, 31)
+
+/** Ajoute une feuille mise en forme au classeur (voir construireClasseur). */
+function ajouterFeuille(classeur, { clinique, titre, periode, feuille, colonnes, lignes, total, note }) {
   const LIGNE_ENTETE = 5
-  const ws = classeur.addWorksheet(feuille, {
+  const ws = classeur.addWorksheet(nomFeuille(feuille ?? titre), {
     views: [{ state: 'frozen', ySplit: LIGNE_ENTETE, showGridLines: false }],
     pageSetup: {
       paperSize: 9, // A4
@@ -88,7 +104,9 @@ export async function construireClasseur({ clinique, titre, periode, feuille, co
     },
     { texte: titre, hauteur: 24, font: { size: 13, bold: true, color: { argb: COULEURS.primaire } } },
     {
-      texte: `Période : ${periode}   •   Exporté le ${new Date().toLocaleString('fr-FR')}`,
+      texte: [periode && (/^(période|situation|stock)/i.test(periode) ? periode : `Période : ${periode}`), `Exporté le ${new Date().toLocaleString('fr-FR')}`]
+        .filter(Boolean)
+        .join('   •   '),
       hauteur: 18,
       font: { size: 10, italic: true, color: { argb: COULEURS.discret } },
     },
@@ -171,8 +189,44 @@ export async function construireClasseur({ clinique, titre, periode, feuille, co
   // Le filtre exclut la ligne de total : elle reste visible, en bas du tableau
   ws.autoFilter = { from: { row: LIGNE_ENTETE, column: 1 }, to: { row: derniere, column: nb } }
   if (total) ecrireLigne(derniere + 1, total, { estTotal: true, fill: fond(COULEURS.total) }).height = 24
+}
 
-  return classeur
+/** Nom de la clinique de l'utilisateur connecté (bandeau par défaut). */
+function nomCliniqueConnectee() {
+  try {
+    return useAuthStore().user?.clinique?.nom || 'Gestion Clinique'
+  } catch {
+    return 'Gestion Clinique'
+  }
+}
+
+/**
+ * Convertit une liste d'objets { 'Titre colonne': valeur } en { colonnes, lignes, total }
+ * prêts pour construireClasseur / telechargerExcel.
+ *  - types : { 'Titre colonne': 'montant' | 'nombre' | 'centre' | … } — par défaut,
+ *    les colonnes numériques sont des « nombre », les autres du « texte »
+ *  - total : liste des titres à additionner en bas du tableau (true = toutes les
+ *    colonnes montant / nombre)
+ */
+export function depuisObjets(objets, types = {}, { total } = {}) {
+  const titres = Object.keys(objets[0] ?? types)
+  const colonnes = titres.map((titre) => {
+    const numerique = objets.length > 0 && objets.every((o) => o[titre] == null || typeof o[titre] === 'number')
+    return { titre, type: types[titre] ?? (numerique && objets.some((o) => o[titre] != null) ? 'nombre' : 'texte') }
+  })
+  const lignes = objets.map((o) => titres.map((t) => o[t] ?? null))
+  let ligneTotal
+  if (total && objets.length) {
+    const aSommer = total === true
+      ? colonnes.filter((c) => ['montant', 'nombre', 'signe'].includes(c.type)).map((c) => c.titre)
+      : total
+    ligneTotal = colonnes.map((c, i) =>
+      aSommer.includes(c.titre) ? lignes.reduce((s, l) => s + (Number(l[i]) || 0), 0) : null,
+    )
+    const libelle = ligneTotal.findIndex((v) => v == null)
+    if (libelle >= 0) ligneTotal[libelle] = 'TOTAL'
+  }
+  return { colonnes, lignes, total: ligneTotal }
 }
 
 /** Construit le classeur puis le télécharge sous « nomFichier.xlsx ». */

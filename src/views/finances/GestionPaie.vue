@@ -494,7 +494,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import * as XLSX from 'xlsx'
+import { telechargerExcel, depuisObjets } from '../../utils/excel'
 import ChampMontant from '../../components/ChampMontant.vue'
 import DateSaisie from '../../components/DateSaisie.vue'
 import SelectSearch from '../../components/SelectSearch.vue'
@@ -646,7 +646,14 @@ function exporterSalairesExcel() {
     'Salaire de base': Number(p.salaireBase),
     Statut: p.actif ? 'Actif' : 'Inactif',
   }))
-  ecrireExcel(lignes, 'Salaires', 'salaires_base')
+  ecrireExcel({
+    lignes,
+    feuille: 'Salaires',
+    nomFichier: 'salaires_base',
+    titre: 'Salaires de base du personnel',
+    types: { Matricule: 'centre', Embauche: 'centre', 'Salaire de base': 'montant', Statut: 'centre' },
+    total: ['Salaire de base'],
+  })
 }
 
 // ═══════════ Paie du mois ═══════════
@@ -778,7 +785,15 @@ function exporterEtatExcel() {
     'Payé le': date(b.datePaiement),
     Mode: b.modePaiement ? libelleMode(b.modePaiement) : '',
   }))
-  ecrireExcel(lignes, 'Paie', `etat_paie_${mois.value}`)
+  ecrireExcel({
+    lignes,
+    feuille: 'Paie',
+    nomFichier: `etat_paie_${mois.value}`,
+    titre: 'État de la paie',
+    periode: libelleMois(mois.value),
+    types: { ...TYPES_PAIE, 'Net à payer': 'montant', Matricule: 'centre', Mode: 'centre' },
+    total: ['Base', 'Primes', 'Retenues', 'Net à payer'],
+  })
 }
 
 // ═══════════ Historique par agent ═══════════
@@ -818,7 +833,15 @@ function exporterHistoriqueExcel() {
     Statut: STATUTS[b.statut].libelle,
     'Payé le': date(b.datePaiement),
   }))
-  ecrireExcel(lignes, 'Historique', `paie_${p.matricule}_${annee.value}`)
+  ecrireExcel({
+    lignes,
+    feuille: 'Historique',
+    nomFichier: `paie_${p.matricule}_${annee.value}`,
+    titre: `Historique de paie — ${p.matricule} ${nomAgent(p)}`,
+    periode: `Année ${annee.value}`,
+    types: { ...TYPES_PAIE, Net: 'montant' },
+    total: ['Base', 'Primes', 'Retenues', 'Net'],
+  })
 }
 
 // ═══════════ Fenêtre d'un bulletin ═══════════
@@ -951,10 +974,21 @@ const imprimerEtat = () => lancerImpression({ type: 'etat', lignes: [...bulletin
 const imprimerHistorique = () =>
   lancerImpression({ type: 'historique', agent: agentHistorique.value, annee: annee.value, lignes: [...historique.value] })
 
-function ecrireExcel(lignes, feuille, nomFichier) {
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lignes), feuille)
-  XLSX.writeFile(wb, `${nomFichier}.xlsx`)
+const TYPES_PAIE = {
+  'N°': 'centre',
+  Base: 'montant',
+  Primes: 'montant',
+  Retenues: 'montant',
+  Statut: 'centre',
+  'Payé le': 'centre',
+}
+async function ecrireExcel({ lignes, types, total, ...options }) {
+  try {
+    await telechargerExcel({ clinique: props.cliniqueNom, ...options, ...depuisObjets(lignes, types, { total }) })
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 function ouvrirMois() {

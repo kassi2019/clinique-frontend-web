@@ -110,7 +110,7 @@ import PaginationBar from '../../components/PaginationBar.vue'
 import SelectSearch from '../../components/SelectSearch.vue'
 import { useAuthStore } from '../../stores/auth'
 import { toastError, toastSuccess } from '../../utils/notifications'
-import * as XLSX from 'xlsx'
+import { telechargerExcel, depuisObjets } from '../../utils/excel'
 
 const auth = useAuthStore()
 const cliniqueId = auth.user?.clinique?.id ?? null
@@ -209,10 +209,15 @@ async function exporterExcel() {
       'Route': e.route,
       'Détails': e.details ?? '',
     }))
-    const feuille = XLSX.utils.json_to_sheet(lignes)
-    const classeur = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(classeur, feuille, 'Journal')
-    XLSX.writeFile(classeur, `journal-actions-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    await telechargerExcel({
+      nomFichier: `journal-actions-${new Date().toISOString().slice(0, 10)}`,
+      titre: 'Journal des actions',
+      feuille: 'Journal',
+      periode: jourFiltre.value
+        ? new Date(`${jourFiltre.value}T00:00`).toLocaleDateString('fr-FR')
+        : undefined,
+      ...depuisObjets(lignes, { 'Date / heure': 'centre', Action: 'centre' }),
+    })
     toastSuccess(`${lignes.length} action(s) exportée(s) en Excel.`)
   } catch (e) {
     toastError(e.response?.data?.message || "Impossible d'exporter le journal.")

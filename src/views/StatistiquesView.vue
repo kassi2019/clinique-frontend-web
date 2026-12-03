@@ -331,7 +331,7 @@
 import DateSaisie from '../components/DateSaisie.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import * as XLSX from 'xlsx'
+import { telechargerExcel } from '../utils/excel'
 import http from '../api/http'
 import PaginationBar from '../components/PaginationBar.vue'
 import TableSimple from '../components/TableSimple.vue'
@@ -590,26 +590,38 @@ function ouvrirApercu() {
   apercuVisible.value = true
 }
 
-function exporterExcel() {
+async function exporterExcel() {
   const r = rapport.value
   if (!r) return
-  const aoa = [
-    [`${cliniqueNom.value} — ${r.titre}`],
-    [`Période : ${r.periode}`],
-    [],
-    ...r.resume.map((x) => [x.label, String(x.valeur)]),
-    [],
-  ]
-  if (r.colonnes.length > 0) {
-    aoa.push(r.colonnes.map((c) => c.libelle))
-    for (const l of r.lignes) aoa.push(r.colonnes.map((c) => l[c.cle] ?? ''))
+  const commun = {
+    nomFichier: `statistiques-${rubrique.value}-${debut.value}_${fin.value}`,
+    clinique: cliniqueNom.value,
+    titre: r.titre,
+    periode: r.periode,
+    feuille: 'Statistiques',
   }
-  const feuille = XLSX.utils.aoa_to_sheet(aoa)
-  feuille['!cols'] = r.colonnes.map((c) => ({ wch: Math.max(14, c.libelle.length + 6) }))
-  const classeur = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(classeur, feuille, 'Statistiques')
-  const nom = `statistiques-${rubrique.value}-${debut.value}_${fin.value}.xlsx`
-  XLSX.writeFile(classeur, nom)
+  const typeColonne = (c) => {
+    if (c.cle === 'montant') return 'montant'
+    return r.lignes.every((l) => typeof (l[c.cle] ?? 0) === 'number') ? 'nombre' : 'texte'
+  }
+  // Sans tableau détaillé, les indicateurs forment le tableau ; sinon ils servent de note
+  const options =
+    r.colonnes.length > 0
+      ? {
+          note: r.resume.map((x) => `${x.label} : ${x.valeur}`).join('   •   '),
+          colonnes: r.colonnes.map((c) => ({ titre: c.libelle, type: typeColonne(c) })),
+          lignes: r.lignes.map((l) => r.colonnes.map((c) => l[c.cle] ?? null)),
+        }
+      : {
+          colonnes: [{ titre: 'Indicateur' }, { titre: 'Valeur', type: 'centre' }],
+          lignes: r.resume.map((x) => [x.label, x.valeur]),
+        }
+  try {
+    await telechargerExcel({ ...commun, ...options })
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 onMounted(async () => {

@@ -668,6 +668,7 @@ import DateSaisie from '../../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../../components/FiltresHeureUtilisateur.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import * as XLSX from 'xlsx'
+import { telechargerExcel, depuisObjets } from '../../utils/excel'
 import http from '../../api/http'
 import PaginationBar from '../../components/PaginationBar.vue'
 import SelectSearch from '../../components/SelectSearch.vue'
@@ -888,7 +889,7 @@ function imprimerRecouvrement() {
   })
 }
 
-function exporterRecouvrementExcel() {
+async function exporterRecouvrementExcel() {
   const situation = recouvrement.value.parAssurance.map((a) => ({
     'Assurance': a.assurance,
     'Nombre de factures': a.nbFactures,
@@ -904,10 +905,32 @@ function exporterRecouvrementExcel() {
     'Référence': r.reference ?? '',
     'Commentaire': r.commentaire ?? '',
   }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(situation), 'Recouvrement')
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(reglements), 'Règlements reçus')
-  XLSX.writeFile(wb, `recouvrement_assurances_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  try {
+    await telechargerExcel({
+      nomFichier: `recouvrement_assurances_${new Date().toISOString().slice(0, 10)}`,
+      clinique: cliniqueNom.value,
+      periode: `Situation au ${new Date().toLocaleDateString('fr-FR')}`,
+      feuilles: [
+        {
+          feuille: 'Recouvrement',
+          titre: 'État du recouvrement des assurances',
+          ...depuisObjets(
+            situation,
+            { 'Montant facturé': 'montant', 'Montant reçu': 'montant', 'Reste à recouvrer': 'montant' },
+            { total: true },
+          ),
+        },
+        {
+          feuille: 'Règlements reçus',
+          titre: 'Règlements reçus des assurances',
+          ...depuisObjets(reglements, { Date: 'centre', Montant: 'montant', Mode: 'centre' }, { total: ['Montant'] }),
+        },
+      ],
+    })
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 // Feuille A4 : rendue hors écran, puis envoyée à l'imprimante
@@ -955,7 +978,7 @@ async function imprimerFacturation() {
   }
 }
 
-function exporterAssuresExcel() {
+async function exporterAssuresExcel() {
   const lignes = listeAssures.value.assures.map((r) => ({
     'Patient': `${r.patient.nom} ${r.patient.prenom}`,
     'Code patient': r.patient.code,
@@ -969,9 +992,19 @@ function exporterAssuresExcel() {
     'Bénéficiaire': LIBELLES_BENEFICIAIRE[r.typeBeneficiaire] ?? r.typeBeneficiaire ?? '',
     'Validité': validiteAssure(r),
   }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lignes), 'Patients assurés')
-  XLSX.writeFile(wb, `patients_assures_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  try {
+    await telechargerExcel({
+      nomFichier: `patients_assures_${new Date().toISOString().slice(0, 10)}`,
+      clinique: cliniqueNom.value,
+      titre: 'Liste des patients assurés',
+      periode: libelleAssuranceFiltre(assuresAssuranceId.value),
+      feuille: 'Patients assurés',
+      ...depuisObjets(lignes, { Sexe: 'centre', Validité: 'centre' }),
+    })
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 async function exporterFacturationExcel() {
@@ -999,10 +1032,37 @@ async function exporterFacturationExcel() {
       'À facturer à l\'assurance': a.totalAssurance,
       'Part des patients': a.totalPatient,
     }))
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totaux), 'Totaux par assurance')
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(details), 'Détail des factures')
-    XLSX.writeFile(wb, `facturation_assurances_${factDebut.value}_${factFin.value}.xlsx`)
+    const montants = { 'Montant total': 'montant', "À facturer à l'assurance": 'montant', 'Part des patients': 'montant' }
+    await telechargerExcel({
+      nomFichier: `facturation_assurances_${factDebut.value}_${factFin.value}`,
+      clinique: cliniqueNom.value,
+      periode: sousTitreFacturation(),
+      feuilles: [
+        {
+          feuille: 'Totaux par assurance',
+          titre: 'État de facturation des assurances — totaux',
+          ...depuisObjets(totaux, montants, { total: true }),
+        },
+        {
+          feuille: 'Détail des factures',
+          titre: 'État de facturation des assurances — détail',
+          ...depuisObjets(
+            details,
+            {
+              Date: 'centre',
+              Origine: 'centre',
+              'N° de passage': 'centre',
+              Reçu: 'centre',
+              'Taux appliqué (%)': 'centre',
+              'Montant total': 'montant',
+              'Part assurance': 'montant',
+              'Part patient': 'montant',
+            },
+            { total: ['Montant total', 'Part assurance', 'Part patient'] },
+          ),
+        },
+      ],
+    })
   } catch {
     toastError("Impossible d'exporter la facturation.")
   }

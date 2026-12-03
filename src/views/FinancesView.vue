@@ -438,7 +438,7 @@ import DateSaisie from '../components/DateSaisie.vue'
 import GestionPaie from './finances/GestionPaie.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import * as XLSX from 'xlsx'
+import { telechargerExcel, depuisObjets } from '../utils/excel'
 import http from '../api/http'
 import { useAuthStore } from '../stores/auth'
 import { confirmer, toastError, toastSuccess } from '../utils/notifications'
@@ -685,7 +685,7 @@ async function imprimerFiche(f) {
 function imprimerEtat() {
   lancerImpression({ type: 'etat' })
 }
-function exporterFichesExcel() {
+async function exporterFichesExcel() {
   const lignes = fiches.value.lignes.map((f) => ({
     'Agent': `${f.personnel.nom} ${f.personnel.prenom}`,
     'Matricule': f.personnel.matricule,
@@ -701,9 +701,32 @@ function exporterFichesExcel() {
     'Total dû': f.montantTotal,
     'État': STATUTS_FICHE[f.statut].libelle,
   }))
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lignes), 'Vacations')
-  XLSX.writeFile(wb, `vacations_${mois.value}.xlsx`)
+  try {
+    await telechargerExcel({
+      nomFichier: `vacations_${mois.value}`,
+      clinique: cliniqueNom.value,
+      titre: 'État des vacations',
+      periode: libelleMois(mois.value),
+      feuille: 'Vacations',
+      ...depuisObjets(
+        lignes,
+        {
+          Matricule: 'centre',
+          Mode: 'centre',
+          Tarif: 'montant',
+          Montant: 'montant',
+          Primes: 'montant',
+          Retenues: 'montant',
+          'Total dû': 'montant',
+          État: 'centre',
+        },
+        { total: ['Services', 'Heures', 'Vacations', 'Montant', 'Primes', 'Retenues', 'Total dû'] },
+      ),
+    })
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 // ── Chargements ──

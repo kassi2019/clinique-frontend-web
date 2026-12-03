@@ -2186,8 +2186,7 @@ import Swal from 'sweetalert2'
 import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import { toastError, toastSuccess } from '../utils/notifications'
-import { telechargerExcel } from '../utils/excel'
-import * as XLSX from 'xlsx'
+import { telechargerExcel, depuisObjets } from '../utils/excel'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -3895,27 +3894,55 @@ async function exporterRetraitsExcel() {
       : 'Système',
     'Commentaire': r.commentaire ?? '',
   }))
-  exporterXlsx(lignes, `retraits-pharmacie-${new Date().toISOString().slice(0, 10)}`)
+  await exporterXlsx({
+    nomFichier: `retraits-pharmacie-${new Date().toISOString().slice(0, 10)}`,
+    titre: 'Retraits de stock de la pharmacie',
+    feuille: 'Retraits',
+    objets: lignes,
+    types: { Date: 'centre', Quantité: 'nombre', Lot: 'centre' },
+    total: ['Quantité'],
+  })
 }
 
 async function exporterDetailExcel() {
   const def = COLONNES_DETAIL[detailFinancierType.value]
+  // Montants et quantités restent des nombres (format et totaux Excel)
+  const TYPES_CHAMPS = { montant: 'montant', prixAchat: 'montant', quantite: 'nombre', ecart: 'signe', numeroOrdre: 'centre' }
+  const NUMERIQUES = ['montant', 'prixAchat', 'quantite', 'ecart']
   const lignes = detailFinancierListe.value.map((l) => {
     const ligne = {}
     def.champs.forEach((c, i) => {
-      ligne[def.colonnes[i]] = formatCellulePrint(l[c], c)
+      if (NUMERIQUES.includes(c)) ligne[def.colonnes[i]] = l[c] == null ? null : Number(l[c])
+      else if (['date', 'peremption'].includes(c) && l[c]) ligne[def.colonnes[i]] = formatDate(l[c])
+      else ligne[def.colonnes[i]] = l[c] ?? '—'
     })
     return ligne
   })
-  exporterXlsx(lignes, `detail-${detailFinancierType.value}-${new Date().toISOString().slice(0, 10)}`)
+  const types = {}
+  def.champs.forEach((c, i) => {
+    types[def.colonnes[i]] = TYPES_CHAMPS[c] ?? (['date', 'peremption', 'lot'].includes(c) ? 'centre' : 'texte')
+  })
+  await exporterXlsx({
+    nomFichier: `detail-${detailFinancierType.value}-${new Date().toISOString().slice(0, 10)}`,
+    titre: def.titre.replace(/^\S+\s/, ''), // sans l'emoji
+    periode: detailFinancierPeriode.value,
+    feuille: 'Détail',
+    objets: lignes,
+    types,
+    total: def.champs
+      .map((c, i) => (['montant', 'quantite', 'ecart'].includes(c) ? def.colonnes[i] : null))
+      .filter(Boolean),
+  })
 }
 
-function exporterXlsx(lignes, nom) {
-  const feuille = XLSX.utils.json_to_sheet(lignes)
-  const classeur = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(classeur, feuille, 'Pharmacie')
-  XLSX.writeFile(classeur, `${nom}.xlsx`)
-  toastSuccess(`${lignes.length} ligne(s) exportée(s) en Excel.`)
+async function exporterXlsx({ objets, types, total, ...options }) {
+  try {
+    await telechargerExcel({ clinique: cliniqueNom.value, ...options, ...depuisObjets(objets, types, { total }) })
+    toastSuccess(`${objets.length} ligne(s) exportée(s) en Excel.`)
+  } catch (e) {
+    console.error(e)
+    toastError('Export Excel impossible.')
+  }
 }
 
 // Zone d'impression (PDF) générique
