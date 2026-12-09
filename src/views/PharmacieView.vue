@@ -1539,6 +1539,18 @@
 
         <!-- 4. Médicaments -->
         <h3 class="section-title">Médicaments</h3>
+        <!-- Scan à la douchette : chaque bip ajoute 1 boîte (code collé sur la boîte) -->
+        <div class="field ext-scan">
+          <label>📷 Scanner un code-barres</label>
+          <input
+            ref="scanInputExterne"
+            v-model="ordoExtScan"
+            class="ext-scan-input"
+            placeholder="Cliquez ici puis bipez la boîte avec la douchette…"
+            autocomplete="off"
+            @keydown.enter.prevent="scannerExterne"
+          />
+        </div>
         <div class="ext-ajout">
           <div class="field ext-ajout-med">
             <label>Médicament <span class="requis">*</span></label>
@@ -2187,6 +2199,7 @@ import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import { toastError, toastSuccess } from '../utils/notifications'
 import { telechargerExcel, depuisObjets } from '../utils/excel'
+import { trouverParCode } from '../utils/codeBarres'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -2429,6 +2442,8 @@ const ordoExtRechercheEnCours = ref(false)
 const ordoExtPatients = ref([])
 const ordoExtMedId = ref(null)
 const ordoExtQte = ref(1)
+const ordoExtScan = ref('')
+const scanInputExterne = ref(null)
 const assurances = ref([])
 const catalogueExterne = ref([]) // tout le catalogue (sans le filtre de l'onglet Stocks)
 let ordoExtTimer = null
@@ -2504,6 +2519,7 @@ async function ouvrirOrdoExterne() {
   ])
   catalogueExterne.value = catalogue.status === 'fulfilled' ? catalogue.value.data : []
   assurances.value = listeAssurances.status === 'fulfilled' ? listeAssurances.value.data : []
+  ordoExtScan.value = ''
 }
 
 function choisirModeExterne(avecAssurance) {
@@ -2559,6 +2575,25 @@ function nouveauPatientExterne() {
   } else {
     ordoExt.nouveauPatient.telephone = ordoExtRecherche.value.trim()
   }
+}
+
+/** Bip de la douchette : ajoute 1 unité du médicament scanné (ou +1 s'il est déjà dans la liste). */
+function scannerExterne() {
+  const brut = ordoExtScan.value
+  ordoExtScan.value = ''
+  if (!brut.trim()) return
+  const m = trouverParCode(catalogueExterne.value, brut)
+  if (!m) return toastError(`Code inconnu : ${brut.trim()}`)
+  const nom = `${m.nom}${m.dosage ? ` (${m.dosage})` : ''}`
+  if (m.actif === false) return toastError(`« ${nom} » est désactivé.`)
+  if (!(m.stock > 0)) return toastError(`« ${nom} » : rupture de stock.`)
+  const dejaPris = ordoExt.lignes.find((l) => l.medicamentId === m.id)?.quantite ?? 0
+  if (dejaPris + 1 > m.stock) return toastError(`« ${nom} » : stock insuffisant (${m.stock}).`)
+  ordoExtMedId.value = m.id
+  ordoExtQte.value = 1
+  ajouterLigneExterne()
+  toastSuccess(`${nom} — quantité ${dejaPris + 1}`)
+  nextTick(() => scanInputExterne.value?.focus())
 }
 
 function ajouterLigneExterne() {
@@ -4685,6 +4720,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+.ext-scan-input {
+  border: 2px dashed #0e7490;
+  background: #f0fdfa;
+}
+.ext-scan-input:focus {
+  border-style: solid;
 }
 .ext-ajout {
   display: flex;

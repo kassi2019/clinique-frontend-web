@@ -1,26 +1,39 @@
 <template>
   <div class="admin-layout">
-    <aside class="admin-sidebar">
-      <div class="sidebar-brand" @click="router.push({ name: 'home' })">
-        <span class="sidebar-logo">🏥</span>
-        <div>
+    <aside class="admin-sidebar" :class="{ reduite }">
+      <div class="sidebar-brand">
+        <span class="sidebar-logo" title="Retour aux modules" @click="router.push({ name: 'home' })">🏥</span>
+        <div v-if="!reduite" class="sidebar-brand-texte" @click="router.push({ name: 'home' })">
           <div class="sidebar-title">Gestion Clinique</div>
           <div class="sidebar-subtitle">Paramétrage</div>
         </div>
       </div>
+      <!-- Réduire / agrandir le menu (choix mémorisé sur ce poste) -->
+      <button
+        class="btn-reduire"
+        :title="reduite ? 'Agrandir le menu' : 'Réduire le menu'"
+        @click="basculerReduite"
+      >
+        <span>{{ reduite ? '»' : '«' }}</span>
+        <span v-if="!reduite">Réduire le menu</span>
+      </button>
 
       <nav class="sidebar-nav">
         <div v-for="item in navItems" :key="item.label">
           <!-- Élément parent avec enfants (menu dépliable) -->
           <button
             class="nav-link nav-parent"
-            :class="{ 'nav-parent-ouvert': ouvert(item.label) }"
-            @click="basculer(item.label)"
+            :class="{ 'nav-parent-ouvert': ouvert(item.label), 'nav-parent-actif': reduite && groupeActif(item) }"
+            :title="reduite ? item.label : undefined"
+            @click="clicParent(item.label)"
           >
-            <span class="nav-icon">{{ item.icon }}</span> {{ item.label }}
-            <span class="nav-fleche">{{ ouvert(item.label) ? '▾' : '▸' }}</span>
+            <span class="nav-libelle">
+              <span class="nav-icon">{{ item.icon }}</span>
+              <span v-if="!reduite">{{ item.label }}</span>
+            </span>
+            <span v-if="!reduite" class="nav-fleche">{{ ouvert(item.label) ? '▾' : '▸' }}</span>
           </button>
-          <div v-if="ouvert(item.label)">
+          <div v-if="!reduite && ouvert(item.label)">
             <router-link
               v-for="enfant in item.children"
               :key="enfant.label"
@@ -36,16 +49,18 @@
 
       <div class="sidebar-footer">
         <div class="user-line">
-          <div class="user-avatar">
+          <div class="user-avatar" :title="reduite ? `${auth.user?.personnel?.nom ?? ''} ${auth.user?.personnel?.prenom ?? ''}` : undefined">
             <img v-if="auth.user?.personnel?.photo" :src="auth.user.personnel.photo" alt="" />
             <span v-else>{{ initiales }}</span>
           </div>
-          <div>
+          <div v-if="!reduite">
             <strong>{{ auth.user?.personnel?.nom }} {{ auth.user?.personnel?.prenom }}</strong>
             <span class="text-muted">{{ auth.user?.matricule }}</span>
           </div>
         </div>
-        <button class="btn btn-outline btn-sm" @click="onLogout">Déconnexion</button>
+        <button class="btn btn-outline btn-sm" :title="reduite ? 'Déconnexion' : undefined" @click="onLogout">
+          {{ reduite ? '⏻' : 'Déconnexion' }}
+        </button>
       </div>
     </aside>
 
@@ -60,11 +75,34 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
+
+/** Menu réduit à une colonne d'icônes (plus de place pour les écrans). */
+const CLE_REDUITE = 'adminSidebarReduite'
+const reduite = ref(localStorage.getItem(CLE_REDUITE) === '1')
+
+function basculerReduite() {
+  reduite.value = !reduite.value
+  localStorage.setItem(CLE_REDUITE, reduite.value ? '1' : '0')
+}
+
+/** Menu réduit : un clic sur une icône ré-agrandit le menu et ouvre ce groupe. */
+function clicParent(label) {
+  if (reduite.value) {
+    basculerReduite()
+    groupesOuverts.value = { ...groupesOuverts.value, [label]: true }
+  } else basculer(label)
+}
+
+/** Le groupe contient-il la page affichée ? (icône surlignée quand le menu est réduit) */
+function groupeActif(item) {
+  return item.children.some((e) => router.resolve(e.to).fullPath === route.fullPath)
+}
 
 /** Groupes dépliables : TOUT PLIÉ au démarrage — c'est l'utilisateur qui déplie. */
 const groupesOuverts = ref({})
@@ -157,6 +195,63 @@ function onLogout() {
   color: #e2e8f0;
   display: flex;
   flex-direction: column;
+  transition: width 0.15s;
+}
+.admin-sidebar.reduite {
+  width: 64px;
+}
+.sidebar-brand-texte {
+  cursor: pointer;
+}
+.sidebar-logo {
+  cursor: pointer;
+}
+.btn-reduire {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 8px 0;
+  padding: 6px 12px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-reduire:hover {
+  color: #fff;
+  background: #334155;
+}
+.reduite .btn-reduire {
+  justify-content: center;
+  padding: 6px 0;
+  font-size: 16px;
+}
+.nav-libelle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reduite .nav-link.nav-parent {
+  justify-content: center;
+  padding: 10px 0;
+}
+.nav-parent-actif {
+  background: var(--primary);
+  color: #fff;
+}
+.reduite .sidebar-brand {
+  justify-content: center;
+  padding: 16px 0;
+}
+.reduite .sidebar-footer {
+  padding: 14px 8px;
+  align-items: center;
+}
+.reduite .sidebar-footer .btn {
+  padding: 6px 0;
 }
 .sidebar-brand {
   display: flex;
@@ -164,7 +259,6 @@ function onLogout() {
   gap: 10px;
   padding: 16px;
   border-bottom: 1px solid #1e293b;
-  cursor: pointer;
 }
 .sidebar-logo {
   font-size: 26px;
@@ -285,7 +379,8 @@ function onLogout() {
   .admin-layout {
     flex-direction: column;
   }
-  .admin-sidebar {
+  .admin-sidebar,
+  .admin-sidebar.reduite {
     width: 100%;
   }
   .sidebar-nav {

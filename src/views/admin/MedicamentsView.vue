@@ -25,9 +25,10 @@
     <div class="card">
       <div class="alert" style="background: #ecfdf5; border: 1px solid #bbf7d0; color: #166534">
         <strong>📄 Canevas du fichier Excel :</strong> colonnes
-        <strong>Nom · Forme · Dosage · Prix · Seuil · Unité · Consommable · Stock</strong>
+        <strong>Nom · Forme · Dosage · Prix · Seuil · Unité · Consommable · Stock · Code</strong>
         (un médicament par ligne, en-têtes en ligne 1). « Unité » : BOITE ou PLAQUE.
-        « Consommable » : Oui ou Non (Non si vide). Téléchargez le
+        « Consommable » : Oui ou Non (Non si vide). « Code » : facultatif (code-barres du
+        fabricant) ; vide = code automatique MED000123. Téléchargez le
         <strong>Modèle Excel</strong> pour partir du bon format.
       </div>
       <div class="toolbar">
@@ -35,7 +36,7 @@
           v-model="search"
           class="search-input"
           type="text"
-          placeholder="Rechercher un médicament…"
+          placeholder="Rechercher un médicament ou un code…"
           @input="onSearch"
         />
       </div>
@@ -47,6 +48,7 @@
         <table v-data-table="'MedicamentsView-1'">
           <thead>
             <tr>
+              <th>Code</th>
               <th>Nom</th>
               <th>Forme</th>
               <th>Dosage</th>
@@ -59,6 +61,7 @@
           </thead>
           <tbody>
             <tr v-for="m in liste" :key="m.id">
+              <td><code class="code-med">{{ m.code }}</code></td>
               <td><strong>{{ m.nom }}</strong></td>
               <td>{{ m.forme || '—' }}</td>
               <td>{{ m.dosage || '—' }}</td>
@@ -81,6 +84,7 @@
               <td>
                 <div class="actions">
                   <button class="btn btn-outline btn-sm" @click="openForm(m)">✏️ Modifier</button>
+                  <button class="btn btn-outline btn-sm" title="Imprimer les étiquettes code-barres + prix" @click="imprimerEtiquettes(m)">🏷️ Étiquettes</button>
                   <button v-if="m.actif" class="btn btn-danger btn-sm" @click="desactiver(m)">⛔ Désactiver</button>
                   <button v-else class="btn btn-success btn-sm reactiver-btn" @click="reactiver(m)">↻ Réactiver</button>
                 </div>
@@ -91,6 +95,15 @@
       </div>
     </div>
 
+    <!-- Étiquettes code-barres : aperçu puis impression -->
+    <EtiquettesApercu
+      v-if="etiquettes"
+      :medicament-id="etiquettes.id"
+      :quantite-initiale="etiquettes.quantite"
+      :apres-creation="etiquettes.apresCreation"
+      @fermer="etiquettes = null"
+    />
+
     <!-- Formulaire -->
     <div v-if="formVisible" class="modal-backdrop">
       <div class="modal">
@@ -100,6 +113,19 @@
           <div class="field">
             <label>Nom <span class="requis">*</span></label>
             <input v-model.trim="form.nom" required placeholder="Ex : Amoxicilline" />
+          </div>
+          <div class="field">
+            <label>Code-barres</label>
+            <input
+              v-model.trim="form.code"
+              maxlength="30"
+              :placeholder="form.id ? 'Vide = code automatique' : 'Automatique (MED000123)'"
+              @input="form.code = form.code.toUpperCase()"
+            />
+            <small class="text-muted">
+              Laissez vide pour un code automatique. Si la boîte porte déjà un code-barres
+              fabricant, scannez-le ici (lettres et chiffres uniquement).
+            </small>
           </div>
           <div class="form-row">
             <div class="field">
@@ -156,6 +182,7 @@ import Swal from 'sweetalert2'
 import * as XLSX from 'xlsx'
 import { useAuthStore } from '../../stores/auth'
 import http from '../../api/http'
+import EtiquettesApercu from '../../components/EtiquettesApercu.vue'
 import { toastError, toastSuccess } from '../../utils/notifications'
 
 const auth = useAuthStore()
@@ -175,9 +202,9 @@ const saving = ref(false)
 /** Télécharge le modèle Excel d'import des médicaments. */
 function telechargerModele() {
   const ws = XLSX.utils.aoa_to_sheet([
-    ['Nom', 'Forme', 'Dosage', 'Prix', 'Seuil', 'Unité', 'Consommable', 'Stock'],
-    ['Paracétamol', 'Comprimé', '500 mg', 1500, 10, 'BOITE', 'Non', 50],
-    ['Coton hydrophile', 'Rouleau', '', 0, 5, 'BOITE', 'Oui', 20],
+    ['Nom', 'Forme', 'Dosage', 'Prix', 'Seuil', 'Unité', 'Consommable', 'Stock', 'Code'],
+    ['Paracétamol', 'Comprimé', '500 mg', 1500, 10, 'BOITE', 'Non', 50, ''],
+    ['Coton hydrophile', 'Rouleau', '', 0, 5, 'BOITE', 'Oui', 20, ''],
   ])
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Medicaments')
@@ -213,9 +240,17 @@ async function importerExcel(event) {
         uniteVente: l.uniteVente ?? l['Unite'],
         stock: l.stock ?? l['Stock'],
         consommable: l.consommable ?? l['Consommable'],
+        code: l.code ?? l['Code'],
       })),
     })
     toastSuccess(`${data.ajoutes} médicament(s) ajouté(s) (${data.total} ligne(s) lue(s)).`)
+    if (data.erreurs?.length) {
+      await Swal.fire({
+        title: `${data.erreurs.length} ligne(s) non importée(s)`,
+        html: data.erreurs.map((e) => `• ${e.replace(/</g, '&lt;')}`).join('<br>'),
+        icon: 'warning',
+      })
+    }
     await load()
   } catch (e) {
     toastError(e.response?.data?.message || 'Import impossible.')
@@ -227,8 +262,9 @@ async function load() {
   error.value = ''
   try {
     const { data } = await http.get('/medicaments', { params: { cliniqueId } })
+    const q = search.value.trim().toLowerCase()
     liste.value = data.filter(
-      (m) => !search.value || m.nom.toLowerCase().includes(search.value.toLowerCase()),
+      (m) => !q || m.nom.toLowerCase().includes(q) || (m.code || '').toLowerCase().includes(q),
     )
   } catch (e) {
     error.value = 'Impossible de charger les médicaments.'
@@ -248,6 +284,7 @@ function openForm(m) {
   if (m) {
     Object.assign(form, {
       id: m.id,
+      code: m.code ?? '',
       nom: m.nom,
       forme: m.forme ?? '',
       dosage: m.dosage ?? '',
@@ -259,6 +296,7 @@ function openForm(m) {
     })
   } else {
     Object.assign(form, {
+      code: '',
       nom: '',
       forme: '',
       dosage: '',
@@ -278,6 +316,7 @@ async function save() {
   try {
     const payload = {
       cliniqueId,
+      code: form.code || '',
       nom: form.nom,
       forme: form.forme || undefined,
       dosage: form.dosage || undefined,
@@ -287,18 +326,37 @@ async function save() {
       // Seuil d'alerte : calculé AUTOMATIQUEMENT (consommation 30 j ÷ 30)
       consommable: form.consommable ?? false,
     }
-    if (form.id) {
-      await http.patch(`/medicaments/${form.id}`, payload)
-    } else {
-      await http.post('/medicaments', payload)
-    }
+    const creation = !form.id
+    const { data: medicament } = creation
+      ? await http.post('/medicaments', payload)
+      : await http.patch(`/medicaments/${form.id}`, payload)
     formVisible.value = false
-    toastSuccess(form.id ? 'Médicament modifié.' : 'Médicament créé.')
+    toastSuccess(creation ? `Médicament créé — code ${medicament.code}.` : 'Médicament modifié.')
     await load()
+    // Nouveau médicament : proposer tout de suite les étiquettes à coller sur les boîtes
+    if (creation) imprimerEtiquettes(medicament, true)
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   } finally {
     saving.value = false
+  }
+}
+
+/**
+ * Étiquettes code-barres + prix (2 par rangée de 40 × 25 mm) : aperçu à l'écran,
+ * puis impression sur l'imprimante de la pharmacie (rouleau adhésif 80 mm).
+ */
+const etiquettes = ref(null) // { id, quantite, apresCreation }
+
+function imprimerEtiquettes(m, apresCreation = false) {
+  if (!m.consommable && !(Number(m.prixVente) > 0)) {
+    if (!apresCreation) toastError("Renseignez d'abord le prix de vente de ce médicament.")
+    return
+  }
+  etiquettes.value = {
+    id: m.id,
+    quantite: m.stock > 0 ? Math.min(m.stock, 200) : 1,
+    apresCreation,
   }
 }
 
@@ -346,6 +404,12 @@ onMounted(load)
 </script>
 
 <style scoped>
+.code-med {
+  font-family: Consolas, monospace;
+  font-size: 0.85rem;
+  color: #334155;
+  white-space: nowrap;
+}
 .prix {
   font-weight: 700;
   color: #134e4a;
