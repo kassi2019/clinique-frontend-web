@@ -2199,7 +2199,7 @@ import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import { toastError, toastSuccess } from '../utils/notifications'
 import { telechargerExcel, depuisObjets } from '../utils/excel'
-import { trouverParCode } from '../utils/codeBarres'
+import { trouverParCode, corrigerRechercheScannee } from '../utils/codeBarres'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -3486,7 +3486,7 @@ async function chargerMouvementsMed() {
 async function chargerStocks() {
   try {
     const { data } = await http.get('/pharmacie/stocks', {
-      params: { cliniqueId: cliniqueId.value, search: filtreStock.value || undefined },
+      params: { cliniqueId: cliniqueId.value, search: corrigerRechercheScannee(filtreStock.value).trim() || undefined },
     })
     stocks.value = data
   } catch {

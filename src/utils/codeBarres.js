@@ -3,7 +3,7 @@
  *
  * Une douchette USB « tape » le code comme un clavier. Réglée en clavier
  * américain (QWERTY, réglage d'usine) sur un PC en AZERTY, elle produit
- * « ?EDààà&é" » au lieu de « MED000123 ». On essaie donc le code tel quel,
+ * « éàààààé&é" » au lieu de « 200000123 ». On essaie donc le code tel quel,
  * puis sa traduction AZERTY → QWERTY.
  */
 
@@ -32,4 +32,39 @@ export function trouverParCode(catalogue, brut) {
     if (m) return m
   }
   return null
+}
+
+const CHIFFRES_AZERTY = /[&é"'(\-è_çà]/
+const CHIFFRES_AZERTY_TOUS = /[&é"'(\-è_çà]/g
+
+/** Traduction AZERTY → QWERTY de toute la saisie (lettres A/Q et Z/W comprises). */
+function traduire(brut) {
+  return [...String(brut ?? '').trim()]
+    .map((c) => AZERTY_VERS_QWERTY[c] ?? AZERTY_VERS_QWERTY[c.toUpperCase()] ?? c.toUpperCase())
+    .join('')
+}
+
+/**
+ * Champ « code-barres » (chiffres uniquement), appelé à chaque frappe :
+ * remplace les « chiffres AZERTY » (& é " ' ( - è _ ç à) par les vrais chiffres
+ * et retire tout le reste. La correction reste juste même appliquée plusieurs fois.
+ */
+export function corrigerCodeScanne(brut) {
+  return [...String(brut ?? '')]
+    .map((c) => (CHIFFRES_AZERTY.test(c) ? AZERTY_VERS_QWERTY[c] : c))
+    .join('')
+    .replace(/\D/g, '')
+}
+
+/**
+ * Champ de recherche libre : ne corrige que si la saisie ressemble clairement à
+ * un scan mal traduit (aucun espace, aucun vrai chiffre, au moins 4 « chiffres
+ * AZERTY »). « Paracétamol » ou « sirop 125 » restent intacts.
+ */
+export function corrigerRechercheScannee(brut) {
+  const texte = String(brut ?? '')
+  const t = texte.trim()
+  if (!t || /\s|\d/.test(t)) return texte
+  if ((t.match(CHIFFRES_AZERTY_TOUS) || []).length < 4) return texte
+  return traduire(t)
 }

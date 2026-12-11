@@ -28,7 +28,7 @@
         <strong>Nom · Forme · Dosage · Prix · Seuil · Unité · Consommable · Stock · Code</strong>
         (un médicament par ligne, en-têtes en ligne 1). « Unité » : BOITE ou PLAQUE.
         « Consommable » : Oui ou Non (Non si vide). « Code » : facultatif (code-barres du
-        fabricant) ; vide = code automatique MED000123. Téléchargez le
+        fabricant) ; vide = code automatique 200000123. Chiffres uniquement. Téléchargez le
         <strong>Modèle Excel</strong> pour partir du bon format.
       </div>
       <div class="toolbar">
@@ -119,12 +119,13 @@
             <input
               v-model.trim="form.code"
               maxlength="30"
-              :placeholder="form.id ? 'Vide = code automatique' : 'Automatique (MED000123)'"
-              @input="form.code = form.code.toUpperCase()"
+              inputmode="numeric"
+              :placeholder="form.id ? 'Vide = code automatique' : 'Automatique (200000123)'"
+              @input="form.code = corrigerCodeScanne(form.code)"
             />
             <small class="text-muted">
               Laissez vide pour un code automatique. Si la boîte porte déjà un code-barres
-              fabricant, scannez-le ici (lettres et chiffres uniquement).
+              fabricant, scannez-le ici (chiffres uniquement).
             </small>
           </div>
           <div class="form-row">
@@ -184,6 +185,7 @@ import { useAuthStore } from '../../stores/auth'
 import http from '../../api/http'
 import EtiquettesApercu from '../../components/EtiquettesApercu.vue'
 import { toastError, toastSuccess } from '../../utils/notifications'
+import { corrigerCodeScanne, corrigerRechercheScannee } from '../../utils/codeBarres'
 
 const auth = useAuthStore()
 const cliniqueId = auth.user?.clinique?.id ?? 1
@@ -262,7 +264,7 @@ async function load() {
   error.value = ''
   try {
     const { data } = await http.get('/medicaments', { params: { cliniqueId } })
-    const q = search.value.trim().toLowerCase()
+    const q = corrigerRechercheScannee(search.value).trim().toLowerCase()
     liste.value = data.filter(
       (m) => !q || m.nom.toLowerCase().includes(q) || (m.code || '').toLowerCase().includes(q),
     )

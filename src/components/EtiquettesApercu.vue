@@ -16,29 +16,20 @@
             <input v-model.number="quantite" type="number" min="1" max="200" class="etq-qte" />
           </div>
           <div class="etq-info">
-            Code <strong>{{ apercu.code }}</strong> · {{ rangees.length }} rangée(s) de 2 ·
-            rouleau thermique <strong>adhésif 80 mm</strong>
+            Code <strong>{{ apercu.code }}</strong> · {{ nbRangees }} rangée(s) ·
+            {{ descriptionFormat }}
           </div>
         </div>
 
+        <div v-for="a in apercu.avertissements" :key="a" class="alert alert-warning etq-avert">⚠️ {{ a }}</div>
+
         <!-- Aperçu : le rouleau tel qu'il sortira de l'imprimante -->
         <div class="etq-rouleau">
-          <div v-for="(r, i) in rangeesAffichees" :key="i" class="etq-rangee">
-            <div
-              v-for="(pleine, c) in r"
-              :key="c"
-              class="etq-svg"
-              :style="{ width: `${(apercu.largeurEtiquette / 8) * ZOOM}mm` }"
-              v-html="pleine ? svgPleine : svgVide"
-            ></div>
-          </div>
-          <div v-if="rangees.length > rangeesAffichees.length" class="etq-suite">
-            … et {{ rangees.length - rangeesAffichees.length }} autre(s) rangée(s) identique(s)
-          </div>
+          <RouleauEtiquettes v-if="quantiteValide" :a="apercu" :quantite="quantite" :zoom="ZOOM" />
         </div>
         <p class="text-muted etq-note">
-          Aperçu agrandi ({{ ZOOM }}×). Pointillés horizontaux : coupe automatique de
-          l'imprimante. Trait vertical : à couper aux ciseaux.
+          Aperçu agrandi ({{ ZOOM }}×). Format et imprimante réglables dans Paramètres › Imprimantes ›
+          « Imprimante des étiquettes code-barres ».
         </p>
       </template>
 
@@ -83,7 +74,8 @@ import { computed, onMounted, ref } from 'vue'
 import Swal from 'sweetalert2'
 import http from '../api/http'
 import { toastError, toastSuccess } from '../utils/notifications'
-import { ouvrirPdf, svgEtiquette, svgRouleau, telechargerPng } from '../utils/etiquettesSvg'
+import { ouvrirPdf, telechargerPng } from '../utils/etiquettesImage'
+import RouleauEtiquettes from './RouleauEtiquettes.vue'
 
 const props = defineProps({
   medicamentId: { type: Number, required: true },
@@ -93,7 +85,6 @@ const props = defineProps({
 const emit = defineEmits(['fermer'])
 
 const ZOOM = 1.5
-const MAX_RANGEES_AFFICHEES = 10
 
 const apercu = ref(null)
 const chargement = ref(true)
@@ -104,20 +95,15 @@ const quantite = ref(Math.min(Math.max(props.quantiteInitiale || 1, 1), 200))
 const quantiteValide = computed(
   () => Number.isInteger(quantite.value) && quantite.value >= 1 && quantite.value <= 200,
 )
-const svgPleine = computed(() => (apercu.value ? svgEtiquette(apercu.value, true) : ''))
-const svgVide = computed(() => (apercu.value ? svgEtiquette(apercu.value, false) : ''))
-
-/** Rangées : [true, true], et [true, false] pour la dernière d'un nombre impair. */
-const rangees = computed(() => {
-  if (!quantiteValide.value) return []
-  const n = quantite.value
-  return Array.from({ length: Math.ceil(n / 2) }, (_, r) => [true, r * 2 + 1 < n])
-})
-const rangeesAffichees = computed(() => {
-  const r = rangees.value
-  if (r.length <= MAX_RANGEES_AFFICHEES) return r
-  // On montre les premières et la dernière (qui peut n'avoir qu'une étiquette)
-  return [...r.slice(0, MAX_RANGEES_AFFICHEES - 1), r[r.length - 1]]
+const nbRangees = computed(() =>
+  apercu.value && quantiteValide.value ? Math.ceil(quantite.value / apercu.value.format.parRangee) : 0,
+)
+const descriptionFormat = computed(() => {
+  const f = apercu.value.format
+  return (
+    `rouleau ${f.rouleau} mm ${f.type === 'PREDECOUPE' ? 'prédécoupé' : 'continu'} · ` +
+    `${f.parRangee} × ${f.largeur} × ${f.hauteur} mm`
+  )
 })
 
 onMounted(async () => {
@@ -134,17 +120,14 @@ onMounted(async () => {
 /** Image PNG de toutes les étiquettes (avec repères de coupe), dans Téléchargements. */
 async function enregistrerImage() {
   try {
-    await telechargerPng(
-      svgRouleau(apercu.value, quantite.value),
-      `etiquettes-${apercu.value.code}-x${quantite.value}.png`,
-    )
+    await telechargerPng(apercu.value, quantite.value, `etiquettes-${apercu.value.code}-x${quantite.value}.png`)
     toastSuccess('Image enregistrée dans le dossier Téléchargements.')
   } catch (e) {
     toastError(e.message || "Enregistrement de l'image impossible.")
   }
 }
 
-/** PDF via l'impression du navigateur (une rangée = une page 80 × 24 mm). */
+/** PDF via l'impression du navigateur (une rangée = une page à la taille du rouleau). */
 async function enregistrerPdf() {
   const ok = ouvrirPdf(apercu.value, quantite.value, `Etiquettes ${apercu.value.code}`)
   if (!ok) {
@@ -217,28 +200,9 @@ async function imprimer() {
   flex-direction: column;
   align-items: center;
 }
-.etq-rangee {
-  display: flex;
-  background: #fff;
-  border-bottom: 2px dashed #94a3b8;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
-}
-.etq-svg {
-  flex-shrink: 0;
-  line-height: 0;
-}
-.etq-svg :deep(svg) {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.etq-svg + .etq-svg {
-  border-left: 1px dashed #cbd5e1;
-}
-.etq-suite {
+.etq-avert {
   font-size: 13px;
-  color: #475569;
-  padding: 10px;
+  margin-bottom: 8px;
 }
 .etq-actions {
   flex-wrap: wrap;

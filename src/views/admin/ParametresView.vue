@@ -153,10 +153,13 @@
         <div class="field">
           <label>Type</label>
           <select v-model="configImp.type">
+            <option v-if="posteActif === 'ETIQUETTE'" value="MEME_PHARMACIE">
+              Même imprimante que la pharmacie
+            </option>
             <option value="WINDOWS">WINDOWS (USB partagée)</option>
             <option value="NETWORK">NETWORK (Ethernet/WiFi)</option>
             <option value="AGENT">AGENT (site en ligne — agent local à la clinique)</option>
-            <option value="BLUETOOTH">BLUETOOTH (via navigateur)</option>
+            <option v-if="posteActif !== 'ETIQUETTE'" value="BLUETOOTH">BLUETOOTH (via navigateur)</option>
             <option value="NONE">NONE (pas d'imprimante)</option>
           </select>
         </div>
@@ -176,7 +179,7 @@
           <label>Nom du partage (impression brute fidèle)</label>
           <input v-model.trim="configImp.partage" placeholder="RECU" />
         </div>
-        <div class="field">
+        <div v-if="posteActif !== 'ETIQUETTE'" class="field">
           <label>Largeur papier (caractères)</label>
           <select v-model.number="configImp.largeur">
             <option :value="32">32 (58 mm)</option>
@@ -184,7 +187,7 @@
             <option :value="48">48 (80 mm)</option>
           </select>
         </div>
-        <div class="field">
+        <div v-if="posteActif !== 'ETIQUETTE'" class="field">
           <label>Impression automatique</label>
           <select v-model="configImp.autoPrint">
             <option :value="true">Oui (après chaque document)</option>
@@ -193,7 +196,182 @@
         </div>
       </div>
 
+      <p v-if="posteActif === 'ETIQUETTE' && configImp.type === 'MEME_PHARMACIE'" class="text-muted fmt-aide">
+        Les étiquettes sortent sur l'« Imprimante des reçus (pharmacie) ». Si vous avez une imprimante
+        réservée aux étiquettes, choisissez son type (WINDOWS, NETWORK ou AGENT) et renseignez-la ici.
+      </p>
+      <p v-if="posteActif === 'ETIQUETTE' && configImp.type === 'AGENT'" class="text-muted fmt-aide">
+        Dans « Agents d'impression » ci-dessous, cochez <strong>ETIQUETTE</strong> sur le PC où cette
+        imprimante est branchée.
+      </p>
+
+      <!-- Format des étiquettes code-barres -->
+      <div v-if="posteActif === 'ETIQUETTE' && fmt" class="fmt-etq">
+        <h3>🏷️ Format des étiquettes code-barres</h3>
+        <p class="text-muted fmt-aide">
+          Choisissez un modèle proche de votre rouleau autocollant puis ajustez les mesures.
+          L'aperçu se met à jour : c'est exactement ce qui sera imprimé.
+        </p>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Modèle</label>
+            <select :value="modeleActuel" @change="appliquerModele($event.target.value)">
+              <option v-for="m in MODELES_ETIQUETTES" :key="m.id" :value="m.id">{{ m.libelle }}</option>
+              <option value="PERSO" disabled>Personnalisé</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Largeur du rouleau</label>
+            <select v-model.number="fmt.rouleau">
+              <option :value="80">80 mm</option>
+              <option :value="58">58 mm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Type de rouleau</label>
+            <select v-model="fmt.type">
+              <option value="CONTINU">Continu (une seule bande)</option>
+              <option value="PREDECOUPE">Prédécoupé (étiquettes séparées)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Étiquettes par rangée</label>
+            <select v-model.number="fmt.parRangee">
+              <option :value="1">1</option>
+              <option :value="2">2</option>
+              <option :value="3">3</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Largeur d'une étiquette (mm)</label>
+            <input v-model.number="fmt.largeur" type="number" min="10" :max="fmt.rouleau" step="0.5" />
+          </div>
+          <div class="field">
+            <label>Hauteur d'une étiquette (mm)</label>
+            <input v-model.number="fmt.hauteur" type="number" min="10" max="100" step="0.5" />
+          </div>
+          <div v-if="fmt.type === 'PREDECOUPE'" class="field">
+            <label>Espace entre 2 rangées (mm)</label>
+            <input v-model.number="fmt.espace" type="number" min="0" max="20" step="0.5" />
+          </div>
+          <div v-if="fmt.parRangee > 1" class="field">
+            <label>Écart entre 2 étiquettes côte à côte (mm)</label>
+            <input v-model.number="fmt.ecartColonnes" type="number" min="0" max="20" step="0.5" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Coupe du papier</label>
+            <select v-model="fmt.coupe">
+              <option v-if="fmt.type === 'CONTINU'" value="RANGEE">Après chaque rangée</option>
+              <option value="FIN">Une seule fois, à la fin</option>
+              <option value="AUCUNE">Jamais (je déchire moi-même)</option>
+            </select>
+          </div>
+          <div v-if="fmt.type === 'CONTINU' && fmt.coupe === 'RANGEE'" class="field">
+            <label>Blanc ajouté par la coupe (mm)</label>
+            <input v-model.number="fmt.margeCoupe" type="number" min="0" max="30" step="0.5" />
+          </div>
+          <div class="field">
+            <label>Décalage horizontal (mm, + = droite)</label>
+            <input v-model.number="fmt.decalageX" type="number" min="-20" max="20" step="0.5" />
+          </div>
+          <div v-if="fmt.type === 'PREDECOUPE'" class="field">
+            <label>Avance avant la 1re rangée (mm)</label>
+            <input v-model.number="fmt.avanceDebut" type="number" min="0" max="50" step="0.5" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Police d'écriture</label>
+            <select v-model="fmt.police">
+              <option value="CONSOLAS">Consolas (largeur fixe)</option>
+              <option value="ARIAL">Arial</option>
+              <option value="ARIAL_ETROITE">Arial étroite (noms longs)</option>
+              <option value="COURIER">Courier New</option>
+              <option value="TAHOMA">Tahoma (lisible en petit)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Gras</label>
+            <select v-model="fmt.gras">
+              <option :value="true">Oui (conseillé sur papier thermique)</option>
+              <option :value="false">Non</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Taille du nom</label>
+            <select v-model="fmt.tailleNom">
+              <option value="AUTO">Auto (selon la place)</option>
+              <option value="PETITE">Petite</option>
+              <option value="NORMALE">Normale</option>
+              <option value="GRANDE">Grande</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Taille du code (sous les barres)</label>
+            <select v-model="fmt.tailleCode">
+              <option value="AUTO">Auto (selon la place)</option>
+              <option value="PETITE">Petite</option>
+              <option value="NORMALE">Normale</option>
+              <option value="MASQUE">Masqué</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Taille du prix</label>
+            <select v-model="fmt.taillePrix">
+              <option value="AUTO">Auto (le plus grand possible)</option>
+              <option value="NORMALE">Normale</option>
+              <option value="GRANDE">Grande</option>
+              <option value="TRES_GRANDE">Très grande</option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="erreurFormat" class="alert alert-error">{{ erreurFormat }}</div>
+        <template v-else-if="apercuFormat">
+          <div v-for="a in apercuFormat.avertissements" :key="a" class="alert alert-warning fmt-avert">
+            ⚠️ {{ a }}
+          </div>
+          <div class="fmt-apercu">
+            <RouleauEtiquettes :a="apercuFormat" :quantite="apercuFormat.format.parRangee * 2" :zoom="1.5" />
+          </div>
+        </template>
+
+        <details class="fmt-reglage">
+          <summary>Comment régler avec l'étiquette de test ?</summary>
+          <ol>
+            <li>Enregistrez, puis cliquez sur « Imprimer une étiquette de test » (une rangée d'exemple).</li>
+            <li>
+              <strong>Rouleau continu coupé à chaque rangée :</strong> si la rangée est plus haute que
+              prévu, mesurez le blanc en haut de l'étiquette et saisissez-le dans « Blanc ajouté par la coupe ».
+            </li>
+            <li>
+              <strong>Texte décalé à gauche ou à droite :</strong> corrigez avec « Décalage horizontal ».
+            </li>
+            <li>
+              <strong>Rouleau prédécoupé :</strong> placez le début d'une étiquette sous la tête avant
+              d'imprimer ; si l'impression commence trop haut, augmentez « Avance avant la 1re rangée ».
+              Si elle glisse peu à peu, ajustez la hauteur ou l'espace de 0,5 mm.
+            </li>
+            <li>Scannez le code-barres imprimé à la pharmacie pour vérifier qu'il est lu.</li>
+          </ol>
+        </details>
+      </div>
+
       <div class="modal-actions" style="justify-content: flex-start">
+        <button
+          v-if="posteActif === 'ETIQUETTE' && fmt"
+          class="btn btn-outline"
+          :disabled="savingConfig || testEtiquetteEnCours || !!erreurFormat"
+          @click="testerEtiquette"
+        >
+          {{ testEtiquetteEnCours ? 'Impression…' : '🏷️ Enregistrer et imprimer une étiquette de test' }}
+        </button>
         <button class="btn btn-primary" :disabled="savingConfig" @click="sauvegarderConfig">
           {{ savingConfig ? 'Enregistrement…' : 'Enregistrer la configuration' }}
         </button>
@@ -269,6 +447,7 @@ import http from '../../api/http'
 import { optimiserImage } from '../../utils/image'
 import { toastError, toastSuccess } from '../../utils/notifications'
 import SelectSearch from '../../components/SelectSearch.vue'
+import RouleauEtiquettes from '../../components/RouleauEtiquettes.vue'
 
 const cliniques = ref([])
 const cliniqueId = ref(null)
@@ -296,7 +475,79 @@ function appliquerConfigPoste() {
   const ligne = configsImprimantes.value.find((p) => p.poste === posteActif.value)
   Object.keys(configImp).forEach((k) => delete configImp[k])
   Object.assign(configImp, ligne?.config ?? { type: 'WINDOWS', nom: '', partage: '', ip: '', port: 9100, largeur: 42, autoPrint: true })
+  // Copie : les modifications ne touchent pas la configuration chargée tant qu'on n'enregistre pas
+  if (configImp.formatEtiquette) configImp.formatEtiquette = { ...configImp.formatEtiquette }
   imprimanteMsg.value = ''
+}
+
+// ─── Format des étiquettes code-barres (poste ETIQUETTE) ───
+const MODELES_ETIQUETTES = [
+  { id: '80-2', libelle: '80 mm continu — 2 étiquettes 40 × 25 mm', f: { rouleau: 80, type: 'CONTINU', parRangee: 2, largeur: 40, hauteur: 25, ecartColonnes: 0, coupe: 'RANGEE' } },
+  { id: '80-1', libelle: '80 mm continu — 1 grande étiquette 80 × 30 mm', f: { rouleau: 80, type: 'CONTINU', parRangee: 1, largeur: 80, hauteur: 30, ecartColonnes: 0, coupe: 'RANGEE' } },
+  { id: '80-3', libelle: '80 mm continu — 3 petites étiquettes 26,5 × 20 mm', f: { rouleau: 80, type: 'CONTINU', parRangee: 3, largeur: 26.5, hauteur: 20, ecartColonnes: 0, coupe: 'RANGEE' } },
+  { id: '58-1', libelle: '58 mm continu — 1 étiquette 58 × 25 mm', f: { rouleau: 58, type: 'CONTINU', parRangee: 1, largeur: 58, hauteur: 25, ecartColonnes: 0, coupe: 'RANGEE' } },
+  { id: '58-2', libelle: '58 mm continu — 2 étiquettes 29 × 20 mm', f: { rouleau: 58, type: 'CONTINU', parRangee: 2, largeur: 29, hauteur: 20, ecartColonnes: 0, coupe: 'RANGEE' } },
+  { id: 'P80-2', libelle: '80 mm prédécoupé — 2 étiquettes 38 × 30 mm', f: { rouleau: 80, type: 'PREDECOUPE', parRangee: 2, largeur: 38, hauteur: 30, ecartColonnes: 2, espace: 2, coupe: 'FIN' } },
+  { id: 'P80-1', libelle: '80 mm prédécoupé — 1 étiquette 60 × 40 mm', f: { rouleau: 80, type: 'PREDECOUPE', parRangee: 1, largeur: 60, hauteur: 40, ecartColonnes: 0, espace: 2, coupe: 'FIN' } },
+  { id: 'P58-1', libelle: '58 mm prédécoupé — 1 étiquette 50 × 30 mm', f: { rouleau: 58, type: 'PREDECOUPE', parRangee: 1, largeur: 50, hauteur: 30, ecartColonnes: 0, espace: 2, coupe: 'FIN' } },
+]
+const fmt = computed(() => configImp.formatEtiquette)
+const modeleActuel = computed(() => {
+  const f = fmt.value
+  if (!f) return 'PERSO'
+  const m = MODELES_ETIQUETTES.find((m) =>
+    Object.entries(m.f).every(([k, v]) => k === 'coupe' || (k === 'espace' && f.type === 'CONTINU') || f[k] === v),
+  )
+  return m?.id ?? 'PERSO'
+})
+function appliquerModele(id) {
+  const m = MODELES_ETIQUETTES.find((x) => x.id === id)
+  if (m) Object.assign(configImp.formatEtiquette, { espace: 0, margeCoupe: 0, avanceDebut: 0 }, m.f)
+}
+// Valeurs cohérentes quand on change de type de rouleau
+watch(
+  () => fmt.value?.type,
+  (type) => {
+    if (!fmt.value) return
+    if (type === 'PREDECOUPE' && fmt.value.coupe === 'RANGEE') fmt.value.coupe = 'FIN'
+    if (type === 'PREDECOUPE' && !fmt.value.espace) fmt.value.espace = 2
+  },
+)
+
+const apercuFormat = ref(null)
+const erreurFormat = ref('')
+let minuterieApercu = null
+watch(
+  () => (posteActif.value === 'ETIQUETTE' && fmt.value ? JSON.stringify(fmt.value) : null),
+  (json) => {
+    clearTimeout(minuterieApercu)
+    if (!json) return
+    minuterieApercu = setTimeout(async () => {
+      try {
+        const { data } = await http.post('/impression/etiquettes/apercu-format', { format: JSON.parse(json) })
+        apercuFormat.value = data
+        erreurFormat.value = ''
+      } catch (e) {
+        erreurFormat.value = e.response?.data?.message || "Aperçu impossible."
+      }
+    }, 300)
+  },
+  { immediate: true },
+)
+
+const testEtiquetteEnCours = ref(false)
+async function testerEtiquette() {
+  if (!(await sauvegarderConfig())) return
+  testEtiquetteEnCours.value = true
+  try {
+    const { data } = await http.post('/impression/etiquettes/test', { cliniqueId: cliniqueId.value })
+    if (data.ok) toastSuccess(data.message)
+    else toastError(data.message)
+  } catch (e) {
+    toastError(e.response?.data?.message || "Impression de l'étiquette de test impossible.")
+  } finally {
+    testEtiquetteEnCours.value = false
+  }
 }
 
 async function chargerConfigImprimante() {
@@ -332,15 +583,20 @@ async function testerImprimante() {
 async function sauvegarderConfig() {
   savingConfig.value = true
   try {
+    const { formatEtiquette, ...config } = configImp
     await http.put('/impression/config', {
       cliniqueId: cliniqueId.value,
       poste: posteActif.value,
-      ...configImp,
+      ...config,
+      // Le format des étiquettes ne concerne que l'imprimante des étiquettes
+      ...(posteActif.value === 'ETIQUETTE' ? { formatEtiquette } : {}),
     })
     toastSuccess('Configuration enregistrée — appliquée immédiatement.')
     await chargerConfigImprimante()
+    return true
   } catch (e) {
     toastError(e.response?.data?.message || e.message)
+    return false
   } finally {
     savingConfig.value = false
   }
@@ -351,6 +607,7 @@ const POSTES_AGENT = [
   { value: 'TICKET', label: 'TICKET (ticket de passage)' },
   { value: 'RECU', label: 'RECU (reçu de caisse)' },
   { value: 'PHARMACIE', label: 'PHARMACIE (reçu pharmacie)' },
+  { value: 'ETIQUETTE', label: 'ETIQUETTE (étiquettes code-barres)' },
   { value: 'ORDONNANCE', label: 'ORDONNANCE (ordonnance)' },
   { value: 'IMAGERIE', label: 'IMAGERIE (imagerie)' },
 ]
@@ -658,6 +915,40 @@ watch(posteActif, appliquerConfigPoste)
 }
 
 /* ---------- Imprimante ---------- */
+.fmt-etq {
+  border-top: 1px solid var(--border, #e2e8f0);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.fmt-etq h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.fmt-aide {
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+.fmt-avert {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.fmt-apercu {
+  background: #e2e8f0;
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  margin-bottom: 10px;
+}
+.fmt-reglage {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.fmt-reglage summary {
+  cursor: pointer;
+  color: #0e7490;
+}
 .imprimante-card {
   margin-top: 24px;
 }
