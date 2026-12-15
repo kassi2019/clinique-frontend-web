@@ -144,6 +144,15 @@
     "duree": 266
   },
   {
+    "code": "GARDE",
+    "module": "PHARMACIE",
+    "titre": "Passation de garde",
+    "icone": "🔁",
+    "description": "Clôturer sa garde, reprendre le stock (fiche, écarts), cas de non-clôture et contrôle de l’administrateur",
+    "fichier": "garde.mp4",
+    "duree": 312
+  },
+  {
     "code": "FINANCES",
     "module": "FINANCES",
     "titre": "Finances",

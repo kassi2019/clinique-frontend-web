@@ -45,8 +45,13 @@ export const useAuthStore = defineStore('auth', {
     },
   },
   actions: {
-    async login(matricule, motDePasse) {
-      const { data } = await http.post('/auth/login', { matricule, motDePasse })
+    /** `forcerDeconnexion` : pharmacie, déconnecter l'utilisateur actuellement en garde. */
+    async login(matricule, motDePasse, forcerDeconnexion = false) {
+      const { data } = await http.post('/auth/login', {
+        matricule,
+        motDePasse,
+        ...(forcerDeconnexion ? { forcerDeconnexion: true } : {}),
+      })
       this.token = data.access_token
       this.user = data.user
       localStorage.setItem('token', data.access_token)

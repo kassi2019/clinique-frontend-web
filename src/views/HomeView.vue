@@ -162,6 +162,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useGardeStore } from '../stores/garde'
+import Swal from 'sweetalert2'
 import SignatureCachetEditeur from '../components/SignatureCachetEditeur.vue'
 import http from '../api/http'
 import { confirmer, toastError, toastSuccess } from '../utils/notifications'
@@ -328,7 +330,49 @@ function openModule(mod) {
   }
 }
 
-function onLogout() {
+/**
+ * Déconnexion. Pharmacie : l'utilisateur en garde est invité à clôturer avant de partir
+ * (sinon la clôture se fera automatiquement, marquée « non faite », à la connexion du suivant).
+ */
+async function onLogout() {
+  const garde = useGardeStore()
+  if (garde.soumis) {
+    try {
+      await garde.charger()
+      if (garde.statut === 'EN_COURS') {
+        const r = await Swal.fire({
+          title: 'Clôturer votre garde ?',
+          html:
+            'Vous êtes en garde à la pharmacie. Clôturez-la avant de partir : le stock est figé ' +
+            'et l\'équipe suivante fera la reprise.<br><br><strong>Sans clôture</strong>, elle sera faite ' +
+            'automatiquement à la prochaine connexion et marquée « clôture non faite » à votre nom.',
+          icon: 'warning',
+          showDenyButton: true,
+          showCancelButton: true,
+          confirmButtonText: '🔒 Clôturer et me déconnecter',
+          denyButtonText: 'Me déconnecter sans clôturer',
+          cancelButtonText: 'Annuler',
+          confirmButtonColor: '#0d9488',
+          denyButtonColor: '#dc2626',
+          cancelButtonColor: '#64748b',
+        })
+        if (r.isDismissed) return
+        if (r.isConfirmed) {
+          await garde.cloturer()
+          toastSuccess('Garde clôturée : le stock a été figé pour la passation.')
+        }
+      } else if (garde.statut === 'REPRISE') {
+        // Reprise non validée : on libère la place, la passation reste à faire par le suivant
+        await garde.cloturer()
+      }
+    } catch (e) {
+      if (e.response?.status !== 401) {
+        toastError(e.response?.data?.message || 'Clôture de la garde impossible.')
+        return
+      }
+    }
+    garde.reset()
+  }
   auth.logout()
   router.push({ name: 'login' })
 }

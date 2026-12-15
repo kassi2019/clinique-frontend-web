@@ -18,6 +18,11 @@ http.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
+      // Déconnexion forcée (passation de garde pharmacie) : message affiché sur la page de connexion
+      const message = err.response.data?.message
+      if (typeof message === 'string' && message.includes('garde')) {
+        sessionStorage.setItem('messageConnexion', message)
+      }
       localStorage.removeItem('token')
       localStorage.removeItem('user')
       if (window.location.pathname !== '/login') {

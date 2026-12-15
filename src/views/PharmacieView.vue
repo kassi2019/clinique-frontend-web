@@ -1,5 +1,7 @@
 <template>
-  <div class="pharmacie-page">
+  <!-- Garde : pharmacie bloquée tant que la reprise n'est pas validée (hors administrateur) -->
+  <BlocageGarde v-if="garde.bloquee" :clinique-nom="cliniqueNom" @debloquee="surGardePrise" />
+  <div v-else class="pharmacie-page">
     <!-- En-tête -->
     <header class="pharmacie-header">
       <div class="header-inner">
@@ -35,6 +37,14 @@
           >
             ⚡ Basculer vers Caisse
           </button>
+          <button
+            v-if="garde.soumis && garde.statut === 'EN_COURS'"
+            class="btn btn-outline btn-sm btn-cloture-garde"
+            title="Fin de garde : le stock est figé et l'équipe suivante fera la reprise"
+            @click="cloturerMaGarde"
+          >
+            🔒 Clôturer ma garde
+          </button>
           <button class="btn btn-outline btn-sm btn-back" @click="router.push({ name: 'home' })">
             ← Modules
           </button>
@@ -61,7 +71,13 @@
         <button v-if="voirOnglet('externes')" class="tab-btn" :class="{ active: onglet === 'externes' }" @click="onglet = 'externes'; chargerRapportExternes()">
           📄 Ordonnances externes
         </button>
+        <button v-if="estAdmin" class="tab-btn" :class="{ active: onglet === 'passations' }" @click="onglet = 'passations'">
+          🔁 Passations de garde
+        </button>
       </nav>
+
+      <!-- ============ PASSATIONS DE GARDE (administrateur) ============ -->
+      <RapportPassations v-if="onglet === 'passations' && estAdmin" :clinique-nom="cliniqueNom" />
 
       <!-- ============ ORDONNANCES ============ -->
       <section v-if="onglet === 'ordonnances'" class="card">
@@ -2175,6 +2191,9 @@
 
 <script setup>
 import AideRecapSorties from '../components/AideRecapSorties.vue'
+import BlocageGarde from '../components/garde/BlocageGarde.vue'
+import RapportPassations from '../components/garde/RapportPassations.vue'
+import { useGardeStore } from '../stores/garde'
 import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
 import FiltresPeriode from '../components/FiltresPeriode.vue'
@@ -2185,7 +2204,7 @@ import { useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
 import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
-import { toastError, toastSuccess } from '../utils/notifications'
+import { confirmer, toastError, toastSuccess } from '../utils/notifications'
 import { telechargerExcel, depuisObjets } from '../utils/excel'
 
 const auth = useAuthStore()
@@ -2199,6 +2218,39 @@ const peutBasculer = computed(
 )
 
 const cliniqueId = computed(() => auth.user?.clinique?.id ?? null)
+const estAdmin = computed(() => auth.user?.role?.code === 'ADMINISTRATEUR')
+
+// ── Garde et passation (utilisateurs Pharmacie hors administrateur) ──
+const garde = useGardeStore()
+garde.reset() // jamais l'état d'un autre utilisateur (même onglet du navigateur)
+garde.charger().catch(() => {})
+
+function surGardePrise() {
+  // Ventes débloquées : on rafraîchit l'écran (stocks, ordonnances en attente)
+  chargerStocks()
+  chargerAlertes()
+  if (voirOnglet('ordonnances')) chargerOrdonnancesAttente()
+}
+
+async function cloturerMaGarde() {
+  const oui = await confirmer({
+    titre: 'Clôturer ma garde ?',
+    texte:
+      "Le stock va être figé (photo non modifiable) et vos saisies seront verrouillées. L'équipe suivante fera la reprise à sa connexion. Vous serez ensuite déconnecté.",
+    boutonOui: '🔒 Clôturer ma garde',
+    danger: true,
+  })
+  if (!oui) return
+  try {
+    await garde.cloturer()
+    garde.reset()
+    toastSuccess('Garde clôturée : le stock a été figé pour la passation.')
+    await auth.logout()
+    router.push({ name: 'login' })
+  } catch (e) {
+    toastError(e.response?.data?.message || 'Clôture impossible.')
+  }
+}
 const cliniqueNom = computed(() => auth.user?.clinique?.nom || 'Gestion Clinique')
 
 const todayLabel = computed(() =>
@@ -4285,6 +4337,14 @@ onUnmounted(() => {
 }
 .btn-bascule:hover {
   filter: brightness(1.06);
+}
+.btn-cloture-garde {
+  color: #fff;
+  background: #b91c1c;
+  border-color: #fecaca;
+}
+.btn-cloture-garde:hover {
+  background: #991b1b;
 }
 .btn-back {
   color: #fff;

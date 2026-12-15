@@ -107,7 +107,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import logoClinique from '../assets/logoclinique.jpeg'
-import { toastInfo } from '../utils/notifications'
+import { confirmer, toastInfo } from '../utils/notifications'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -133,13 +133,32 @@ async function onSubmit() {
   loading.value = true
   error.value = ''
   try {
-    await auth.login(matricule.value, motDePasse.value)
+    try {
+      await auth.login(matricule.value, motDePasse.value)
+    } catch (e) {
+      // Pharmacie : un autre utilisateur est en garde et n'a pas clôturé
+      if (e.response?.status !== 409 || e.response.data?.code !== 'GARDE_EN_COURS') throw e
+      const oui = await confirmer({
+        titre: 'Pharmacie : garde en cours',
+        texte: e.response.data.message,
+        boutonOui: 'Oui, le déconnecter',
+        boutonNon: 'Non',
+        danger: true,
+      })
+      if (!oui) {
+        error.value = `Connexion annulée : ${e.response.data.titulaire} reste en garde à la pharmacie.`
+        return
+      }
+      await auth.login(matricule.value, motDePasse.value, true)
+    }
     router.push(route.query.redirect || { name: 'home' })
   } catch (e) {
     error.value =
       e.response?.status === 401
         ? 'Matricule ou mot de passe incorrect.'
-        : 'Impossible de contacter le serveur. Vérifiez que le backend est démarré.'
+        : e.response?.data?.message && e.response.status < 500
+          ? e.response.data.message
+          : 'Impossible de contacter le serveur. Vérifiez que le backend est démarré.'
   } finally {
     loading.value = false
   }
@@ -154,6 +173,12 @@ function motDePasseOublie() {
 }
 
 onMounted(async () => {
+  // Session fermée par une passation de garde (pharmacie) : on explique pourquoi
+  const messageSession = sessionStorage.getItem('messageConnexion')
+  if (messageSession) {
+    sessionStorage.removeItem('messageConnexion')
+    error.value = messageSession
+  }
   try {
     const { data } = await http.get('/auth/config-public')
     cliniqueNom.value = data.clinique?.nom ?? ''

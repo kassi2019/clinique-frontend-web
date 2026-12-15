@@ -420,7 +420,9 @@ select option {
   #ref-print,
   #ref-print *,
   #paie-print,
-  #paie-print * {
+  #paie-print *,
+  #garde-print,
+  #garde-print * {
     visibility: visible;
     height: auto !important;
     min-height: 0 !important;
@@ -444,7 +446,8 @@ select option {
   #pharma-fin-print,
   #hist-print,
   #ref-print,
-  #paie-print {
+  #paie-print,
+  #garde-print {
     position: absolute;
     left: 0;
     top: 0;
