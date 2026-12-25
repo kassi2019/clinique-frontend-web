@@ -42,7 +42,12 @@
           <tbody>
             <tr v-for="p in liste" :key="p.id">
               <td><strong>{{ p.code }}</strong></td>
-              <td>{{ p.libelle }}</td>
+              <td>
+                {{ p.libelle }}
+                <div v-if="p.medicament" class="lien-stock" title="1 unité sort du stock pharmacie à l'encaissement (ou crédit / cas social) et revient si on annule">
+                  📦 Stock pharmacie : {{ p.medicament.nom }} ({{ p.medicament.stock }} en stock)
+                </div>
+              </td>
               <td>{{ p.service?.nom || '—' }}</td>
               <td>{{ typeLabel(p.type) }}</td>
               <td>{{ p.montant.toLocaleString('fr-FR') }}</td>
@@ -119,6 +124,19 @@
             <label>Montant (FCFA) <span class="requis">*</span></label>
             <input v-model.number="form.montant" type="number" min="0" step="1" required />
           </div>
+          <div class="field">
+            <label>Produit de la pharmacie lié (facultatif)</label>
+            <SelectSearch
+              v-model="form.medicamentId"
+              :options="optionsProduits"
+              placeholder="— Aucun (pas de sortie de stock) —"
+            />
+            <small class="aide">
+              Pour un article vendu à l'accueil ou à la caisse mais rangé à la pharmacie (carnets…) :
+              chaque encaissement (ou crédit / cas social) sort 1 unité du stock pharmacie,
+              et l'annulation la remet en stock.
+            </small>
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-outline" @click="formVisible = false">✖ Annuler</button>
             <button type="submit" class="btn btn-primary" :disabled="saving">
@@ -155,6 +173,7 @@ const optionsTypes = TYPES.map((t) => ({ value: t.value, label: t.label }))
 const liste = ref([])
 const services = ref([])
 const cliniques = ref([])
+const produits = ref([])
 const loading = ref(false)
 const error = ref('')
 const search = ref('')
@@ -175,6 +194,16 @@ const saving = ref(false)
 const optionsCliniques = computed(() =>
   cliniques.value.map((c) => ({ value: c.id, label: c.nom })),
 )
+// Produits de la pharmacie de la clinique choisie (« Aucun » pour retirer le lien)
+const optionsProduits = computed(() => [
+  { value: null, label: '— Aucun (pas de sortie de stock) —' },
+  ...produits.value
+    .filter((m) => m.cliniqueId === form.cliniqueId && (m.actif || m.id === form.medicamentId))
+    .map((m) => ({
+      value: m.id,
+      label: `${m.nom}${m.dosage ? ' ' + m.dosage : ''} — stock ${m.stock}`,
+    })),
+])
 const optionsServices = computed(() =>
   services.value.map((s) => ({ value: s.id, label: s.nom })),
 )
@@ -236,6 +265,7 @@ function openForm(p) {
       type: p.type,
       montant: p.montant,
       actif: p.actif,
+      medicamentId: p.medicamentId ?? null,
     })
   } else {
     Object.assign(form, {
@@ -246,6 +276,7 @@ function openForm(p) {
       type: 'CONSULTATION',
       montant: 0,
       actif: true,
+      medicamentId: null,
     })
   }
   formVisible.value = true
@@ -260,11 +291,14 @@ async function save() {
     if (form.id) {
       await http.patch(`/prestations/${form.id}`, payload)
       toastSuccess('Prestation modifiée.')
-    } else {
-      await http.post('/prestations', payload)
-      toastSuccess('Prestation créée.')
+      // Modification : la modale se ferme
+      formVisible.value = false
+      await load()
+      return
     }
-    // La modale reste OUVERTE (l'utilisateur la ferme lui-même) :
+    await http.post('/prestations', payload)
+    toastSuccess('Prestation créée.')
+    // Création : la modale reste OUVERTE (l'utilisateur la ferme lui-même) :
     // le formulaire repart sur une nouvelle prestation, même clinique/service.
     const { cliniqueId, serviceId } = form
     Object.keys(form).forEach((k) => delete form[k])
@@ -276,6 +310,7 @@ async function save() {
       type: 'CONSULTATION',
       montant: 0,
       actif: true,
+      medicamentId: null,
     })
     await load()
   } catch (e) {
@@ -319,14 +354,30 @@ onMounted(async () => {
   load()
   try {
     // perPage 0 = liste complète (pour les sélecteurs et filtres)
-    const [s, c] = await Promise.all([
+    const [s, c, m] = await Promise.all([
       http.get('/services', { params: { perPage: 0 } }),
       http.get('/cliniques'),
+      http.get('/medicaments'),
     ])
     services.value = s.data.data
     cliniques.value = c.data
+    produits.value = m.data
   } catch {
     // listes vides si l'API ne répond pas
   }
 })
 </script>
+
+<style scoped>
+.lien-stock {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: #0f766e;
+}
+.aide {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+</style>

@@ -308,8 +308,12 @@ async function enregistrerChambre() {
       })
       toastSuccess('Chambre créée.')
     }
-    modaleChambre.value = false
+    const modification = !!chambreEditee.value
     await charger()
+    // Modification : la modale se ferme ; création : elle reste ouverte,
+    // vidée pour la saisie suivante (l'utilisateur la ferme lui-même).
+    if (modification) modaleChambre.value = false
+    else ouvrirAjoutChambre()
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   } finally {
@@ -357,8 +361,9 @@ async function enregistrerLit() {
       numero: formLit.numero,
     })
     toastSuccess(`Lit ${chambreLit.value.numero}-${formLit.numero} ajouté.`)
-    modaleLit.value = false
     await charger()
+    // Création : la modale reste ouverte pour le lit suivant (l'utilisateur la ferme lui-même)
+    formLit.numero = ''
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'ajout du lit.')
   } finally {

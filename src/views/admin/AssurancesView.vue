@@ -1193,8 +1193,9 @@ async function enregistrerAssurance() {
   try {
     await http.post('/assurances', { ...formAssurance }, { params: { cliniqueId: cliniqueId.value } })
     toastSuccess('Assurance créée.')
-    modaleAssurance.value = false
     await charger()
+    // Création : la modale reste ouverte, vidée (l'utilisateur la ferme lui-même)
+    ouvrirAjoutAssurance()
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   }
@@ -1228,8 +1229,9 @@ async function enregistrerFormule() {
       ...formFormule,
     })
     toastSuccess('Formule créée.')
-    modaleFormule.value = false
     await charger()
+    // Création : la modale reste ouverte, vidée (l'utilisateur la ferme lui-même)
+    ouvrirAjoutFormule(assuranceFormule.value)
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   }
@@ -1282,8 +1284,12 @@ async function enregistrerCouverture() {
       })
       toastSuccess('Couverture créée.')
     }
-    modaleCouverture.value = false
+    const modification = !!couvertureEditee.value
     await charger()
+    // Modification : la modale se ferme ; création : elle reste ouverte,
+    // vidée pour la saisie suivante (l'utilisateur la ferme lui-même).
+    if (modification) modaleCouverture.value = false
+    else ouvrirAjoutCouverture(formuleCouverture.value)
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   }

@@ -379,9 +379,13 @@ async function save() {
         onglets: ongletsAEnregistrer(),
       })
     }
-    formVisible.value = false
-    toastSuccess(form.id ? 'Utilisateur modifié.' : 'Utilisateur créé.')
+    const modification = !!form.id
+    toastSuccess(modification ? 'Utilisateur modifié.' : 'Utilisateur créé.')
     await Promise.all([load(), chargerTousUtilisateurs()])
+    // Modification : la modale se ferme ; création : elle reste ouverte,
+    // vidée pour la saisie suivante (l'utilisateur la ferme lui-même).
+    if (modification) formVisible.value = false
+    else openForm()
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   } finally {

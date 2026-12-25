@@ -217,9 +217,13 @@ async function save() {
     } else {
       await http.post('/cliniques', payload)
     }
-    formVisible.value = false
-    toastSuccess(form.id ? 'Clinique modifiée.' : 'Clinique créée.')
+    const modification = !!form.id
+    toastSuccess(modification ? 'Clinique modifiée.' : 'Clinique créée.')
     await load()
+    // Modification : la modale se ferme ; création : elle reste ouverte,
+    // vidée pour la saisie suivante (l'utilisateur la ferme lui-même).
+    if (modification) formVisible.value = false
+    else openForm()
   } catch (e) {
     toastError(e.response?.data?.message || 'Erreur lors de l\'enregistrement.')
   } finally {

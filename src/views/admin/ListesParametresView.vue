@@ -222,8 +222,12 @@ async function enregistrer() {
       })
       toastSuccess('Entrée ajoutée.')
     }
-    formVisible.value = false
+    const modification = !!form.value.id
     await charger(page.value)
+    // Modification : la modale se ferme ; création : elle reste ouverte,
+    // vidée pour la saisie suivante (l'utilisateur la ferme lui-même).
+    if (modification) formVisible.value = false
+    else ouvrirAjout()
   } catch (e) {
     toastError(e.response?.data?.message || 'Enregistrement impossible.')
   } finally {
