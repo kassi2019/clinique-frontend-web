@@ -4,6 +4,7 @@
  * Tous les exports Excel de l'application passent par ici pour garder le même design.
  */
 import { useAuthStore } from '../stores/auth'
+import { titreMontant } from './etats'
 
 const POLICE = 'Calibri'
 const COULEURS = {
@@ -16,13 +17,14 @@ const COULEURS = {
   blanc: 'FFFFFFFF',
 }
 
-// Format et alignement des cellules selon le type de colonne
+// Format et alignement des cellules selon le type de colonne : nombres centrés, montants à
+// droite sans devise (elle est ajoutée au titre de la colonne, voir ajouterFeuille)
 const TYPES = {
   texte: { align: 'left' },
   centre: { align: 'center' },
-  nombre: { align: 'right', format: '#,##0' },
-  signe: { align: 'right', format: '+#,##0;[Red]-#,##0;0' },
-  montant: { align: 'right', format: '#,##0" F";[Red]-#,##0" F"' },
+  nombre: { align: 'center', format: '#,##0' },
+  signe: { align: 'center', format: '+#,##0;[Red]-#,##0;0' },
+  montant: { align: 'right', format: '#,##0;[Red]-#,##0' },
   date: { align: 'center', format: 'dd/mm/yyyy hh:mm' },
 }
 
@@ -69,11 +71,13 @@ export async function construireClasseur({ feuilles, ...options }) {
   return classeur
 }
 
+// Une apostrophe droite dans le nom rend le fichier illisible (ExcelJS ne l'échappe pas) : remplacée par ’
 /** Nom Excel valide (31 caractères, sans : \ / ? * [ ]). */
-const nomFeuille = (nom) => String(nom || 'Feuille').replace(/[:\\/?*[\]]/g, '-').slice(0, 31)
+const nomFeuille = (nom) => String(nom || 'Feuille').replace(/[:\\/?*[\]]/g, '-').replace(/'/g, '’').slice(0, 31)
 
 /** Ajoute une feuille mise en forme au classeur (voir construireClasseur). */
-function ajouterFeuille(classeur, { clinique, titre, periode, feuille, colonnes, lignes, total, note }) {
+function ajouterFeuille(classeur, { clinique, titre, periode, feuille, colonnes: colonnesBrutes, lignes, total, note }) {
+  const colonnes = colonnesBrutes.map((c) => (c.type === 'montant' ? { ...c, titre: titreMontant(c.titre) } : c))
   const LIGNE_ENTETE = 5
   const ws = classeur.addWorksheet(nomFeuille(feuille ?? titre), {
     views: [{ state: 'frozen', ySplit: LIGNE_ENTETE, showGridLines: false }],

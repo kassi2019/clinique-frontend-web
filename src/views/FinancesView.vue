@@ -351,7 +351,7 @@
             <tbody>
               <tr><td>Agent</td><td><strong>{{ impression.fiche.personnel.nom }} {{ impression.fiche.personnel.prenom }}</strong></td></tr>
               <tr><td>Matricule / fonction</td><td>{{ impression.fiche.personnel.matricule }} — {{ impression.fiche.personnel.fonction }}</td></tr>
-              <tr><td>Tarif appliqué</td><td>{{ montant(impression.fiche.tarif) }} par {{ impression.fiche.mode === 'HEURE' ? 'heure' : `vacation de ${impression.fiche.dureeVacationHeures} h` }}</td></tr>
+              <tr><td>Tarif appliqué</td><td>{{ montantDevise(impression.fiche.tarif) }} par {{ impression.fiche.mode === 'HEURE' ? 'heure' : `vacation de ${impression.fiche.dureeVacationHeures} h` }}</td></tr>
               <tr v-if="impression.fiche.mode !== 'HEURE'">
                 <td>Calcul</td>
                 <td>vacations d'un service = heures du service ÷ {{ impression.fiche.dureeVacationHeures }} h</td>
@@ -361,36 +361,36 @@
           <h3>Services effectués</h3>
           <table>
             <thead>
-              <tr><th>N°</th><th>Début</th><th>Fin</th><th>Heures</th><th>Vacations</th><th>Observation</th></tr>
+              <tr><th class="etat-nombre">N°</th><th>Début</th><th>Fin</th><th class="etat-nombre">Heures</th><th class="etat-nombre">Vacations</th><th>Observation</th></tr>
             </thead>
             <tbody>
               <tr v-for="(s, i) in impression.services" :key="s.id">
-                <td>{{ i + 1 }}</td>
+                <td class="etat-nombre">{{ i + 1 }}</td>
                 <td>{{ dateHeure(s.debut) }}</td>
                 <td>{{ s.fin ? dateHeure(s.fin) : '—' }}</td>
-                <td class="num">{{ nombre(s.heures) }}</td>
-                <td class="num">{{ nombre(s.vacations) }}</td>
+                <td class="etat-nombre">{{ nombre(s.heures) }}</td>
+                <td class="etat-nombre">{{ nombre(s.vacations) }}</td>
                 <td>{{ s.motifCorrection || (s.statut === 'A_VERIFIER' ? 'À vérifier' : '') }}</td>
               </tr>
             </tbody>
           </table>
           <table class="fin-a4-totaux">
             <tbody>
-              <tr><td>Total des heures</td><td class="num">{{ nombre(impression.fiche.heures) }}</td></tr>
-              <tr><td>Total des vacations</td><td class="num">{{ nombre(impression.fiche.vacations) }}</td></tr>
+              <tr><td>Total des heures</td><td class="etat-nombre">{{ nombre(impression.fiche.heures) }}</td></tr>
+              <tr><td>Total des vacations</td><td class="etat-nombre">{{ nombre(impression.fiche.vacations) }}</td></tr>
               <tr>
                 <td>
-                  Montant des {{ impression.fiche.mode === 'HEURE' ? 'heures' : 'vacations' }}
+                  Montant des {{ impression.fiche.mode === 'HEURE' ? 'heures' : 'vacations' }} (FCFA)
                   <small>
                     ({{ nombre(impression.fiche.mode === 'HEURE' ? impression.fiche.heures : impression.fiche.vacations) }}
-                    × {{ montant(impression.fiche.tarif) }})
+                    × {{ montantEtat(impression.fiche.tarif) }})
                   </small>
                 </td>
-                <td class="num">{{ montant(impression.fiche.montantBase) }}</td>
+                <td class="etat-montant">{{ montantEtat(impression.fiche.montantBase) }}</td>
               </tr>
-              <tr><td>Primes</td><td class="num">+ {{ montant(impression.fiche.primes) }}</td></tr>
-              <tr><td>Retenues</td><td class="num">− {{ montant(impression.fiche.retenues) }}</td></tr>
-              <tr class="fin-a4-total"><td>MONTANT DÛ</td><td class="num">{{ montant(impression.fiche.montantTotal) }}</td></tr>
+              <tr><td>Primes (FCFA)</td><td class="etat-montant">+ {{ montantEtat(impression.fiche.primes) }}</td></tr>
+              <tr><td>Retenues (FCFA)</td><td class="etat-montant">− {{ montantEtat(impression.fiche.retenues) }}</td></tr>
+              <tr class="fin-a4-total"><td>MONTANT DÛ (FCFA)</td><td class="etat-montant">{{ montantEtat(impression.fiche.montantTotal) }}</td></tr>
             </tbody>
           </table>
           <p v-if="impression.fiche.commentaire">Observation : {{ impression.fiche.commentaire }}</p>
@@ -403,23 +403,23 @@
           <h2 class="fin-a4-titre">ÉTAT DES VACATIONS — {{ libelleMois(mois) }}</h2>
           <table>
             <thead>
-              <tr><th>Agent</th><th>Services</th><th>Heures</th><th>Vacations</th><th>Tarif</th><th>Primes</th><th>Retenues</th><th>Total dû</th><th>État</th></tr>
+              <tr><th>Agent</th><th class="etat-nombre">Services</th><th class="etat-nombre">Heures</th><th class="etat-nombre">Vacations</th><th class="etat-montant">Tarif (FCFA)</th><th class="etat-montant">Primes (FCFA)</th><th class="etat-montant">Retenues (FCFA)</th><th class="etat-montant">Total dû (FCFA)</th><th>État</th></tr>
             </thead>
             <tbody>
               <tr v-for="f in fiches.lignes" :key="f.id">
                 <td>{{ f.personnel.nom }} {{ f.personnel.prenom }}</td>
-                <td class="num">{{ f.nbServices }}</td>
-                <td class="num">{{ nombre(f.heures) }}</td>
-                <td class="num">{{ nombre(f.vacations) }}</td>
-                <td class="num">{{ montant(f.tarif) }}</td>
-                <td class="num">{{ montant(f.primes) }}</td>
-                <td class="num">{{ montant(f.retenues) }}</td>
-                <td class="num"><strong>{{ montant(f.montantTotal) }}</strong></td>
+                <td class="etat-nombre">{{ f.nbServices }}</td>
+                <td class="etat-nombre">{{ nombre(f.heures) }}</td>
+                <td class="etat-nombre">{{ nombre(f.vacations) }}</td>
+                <td class="etat-montant">{{ montantEtat(f.tarif) }}</td>
+                <td class="etat-montant">{{ montantEtat(f.primes) }}</td>
+                <td class="etat-montant">{{ montantEtat(f.retenues) }}</td>
+                <td class="etat-montant"><strong>{{ montantEtat(f.montantTotal) }}</strong></td>
                 <td>{{ STATUTS_FICHE[f.statut].libelle }}</td>
               </tr>
             </tbody>
             <tfoot>
-              <tr><td colspan="7">TOTAL</td><td class="num">{{ montant(fiches.total) }}</td><td></td></tr>
+              <tr><td colspan="7">TOTAL</td><td class="etat-montant">{{ montantEtat(fiches.total) }}</td><td></td></tr>
             </tfoot>
           </table>
           <div class="fin-a4-sign">
@@ -439,6 +439,7 @@ import GestionPaie from './finances/GestionPaie.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { telechargerExcel, depuisObjets } from '../utils/excel'
+import { montantDevise, montantEtat } from '../utils/etats'
 import http from '../api/http'
 import { useAuthStore } from '../stores/auth'
 import { confirmer, toastError, toastSuccess } from '../utils/notifications'
@@ -1031,10 +1032,6 @@ onUnmounted(() => clearInterval(minuterie))
 .fin-a4 tfoot td {
   font-weight: 700;
   background: #f1f5f9;
-}
-.fin-a4 .num {
-  text-align: right;
-  white-space: nowrap;
 }
 .fin-a4-infos td:first-child {
   width: 30%;

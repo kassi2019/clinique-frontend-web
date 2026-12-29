@@ -749,3 +749,14 @@ th.dt-triable:hover {
 .card-header .barre-filtres-entete {
   margin-bottom: 0;
 }
+
+/* ---------- États PDF (voir utils/etats.js) : montants à droite, nombres centrés ---------- */
+.etat-montant {
+  text-align: right !important;
+}
+td.etat-montant {
+  white-space: nowrap;
+}
+.etat-nombre {
+  text-align: center !important;
+}

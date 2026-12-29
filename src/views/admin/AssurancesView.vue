@@ -82,13 +82,13 @@
             <table>
               <thead>
                 <tr>
-                  <th>N°</th><th>Patient</th><th>Code</th><th>Téléphone</th><th>Assurance</th>
+                  <th class="etat-nombre">N°</th><th>Patient</th><th>Code</th><th>Téléphone</th><th>Assurance</th>
                   <th>Formule</th><th>N° assuré</th><th>Bénéficiaire</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(r, i) in etatImpression.assures" :key="r.id">
-                  <td>{{ i + 1 }}</td>
+                  <td class="etat-nombre">{{ i + 1 }}</td>
                   <td>{{ r.patient.nom }} {{ r.patient.prenom }}</td>
                   <td>{{ r.patient.code }}</td>
                   <td>{{ r.patient.telephone || '—' }}</td>
@@ -106,43 +106,43 @@
           <template v-else-if="etatImpression.type === 'recouvrement'">
             <table>
               <thead>
-                <tr><th>Assurance</th><th>Factures</th><th>Montant facturé</th><th>Montant reçu</th><th>Reste à recouvrer</th></tr>
+                <tr><th>Assurance</th><th class="etat-nombre">Factures</th><th class="etat-montant">Montant facturé (FCFA)</th><th class="etat-montant">Montant reçu (FCFA)</th><th class="etat-montant">Reste à recouvrer (FCFA)</th></tr>
               </thead>
               <tbody>
                 <tr v-for="a in etatImpression.parAssurance" :key="a.assuranceId">
                   <td>{{ a.assurance }}</td>
-                  <td>{{ a.nbFactures }}</td>
-                  <td class="num">{{ a.facture.toLocaleString('fr-FR') }}</td>
-                  <td class="num">{{ a.recu.toLocaleString('fr-FR') }}</td>
-                  <td class="num"><strong>{{ a.reste.toLocaleString('fr-FR') }}</strong></td>
+                  <td class="etat-nombre">{{ a.nbFactures }}</td>
+                  <td class="etat-montant">{{ a.facture.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant">{{ a.recu.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant"><strong>{{ a.reste.toLocaleString('fr-FR') }}</strong></td>
                 </tr>
               </tbody>
               <tfoot>
                 <tr>
                   <td colspan="2">TOTAL</td>
-                  <td class="num">{{ etatImpression.totaux.facture.toLocaleString('fr-FR') }}</td>
-                  <td class="num">{{ etatImpression.totaux.recu.toLocaleString('fr-FR') }}</td>
-                  <td class="num">{{ etatImpression.totaux.reste.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant">{{ etatImpression.totaux.facture.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant">{{ etatImpression.totaux.recu.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant">{{ etatImpression.totaux.reste.toLocaleString('fr-FR') }}</td>
                 </tr>
               </tfoot>
             </table>
             <h3>Règlements reçus</h3>
             <table>
               <thead>
-                <tr><th>Date</th><th>Assurance</th><th>Montant</th><th>Mode</th><th>Référence</th></tr>
+                <tr><th>Date</th><th>Assurance</th><th class="etat-montant">Montant (FCFA)</th><th>Mode</th><th>Référence</th></tr>
               </thead>
               <tbody>
                 <tr v-for="r in etatImpression.reglements" :key="r.id">
                   <td>{{ formatDate(r.dateReglement) }}</td>
                   <td>{{ r.assurance.libelle }}</td>
-                  <td class="num">{{ r.montant.toLocaleString('fr-FR') }}</td>
+                  <td class="etat-montant">{{ r.montant.toLocaleString('fr-FR') }}</td>
                   <td>{{ LIBELLES_MODE_REGLEMENT[r.modeReglement] || r.modeReglement || '—' }}</td>
                   <td>{{ r.reference || '—' }}</td>
                 </tr>
                 <tr v-if="etatImpression.reglements.length === 0"><td colspan="5">Aucun règlement enregistré.</td></tr>
               </tbody>
             </table>
-            <p class="assur-a4-total">Reste à recouvrer : {{ etatImpression.totaux.reste.toLocaleString('fr-FR') }} F</p>
+            <p class="assur-a4-total">Reste à recouvrer : {{ etatImpression.totaux.reste.toLocaleString('fr-FR') }} FCFA</p>
           </template>
 
           <!-- État de facturation : un tableau par compagnie, avec sous-total -->
@@ -152,8 +152,8 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th><th>Patient</th><th>N° assuré / code</th><th>Reçu</th><th>Formule</th><th>Taux</th>
-                    <th>Montant total</th><th>Part assurance</th><th>Part patient</th>
+                    <th>Date</th><th>Patient</th><th>N° assuré / code</th><th>Reçu</th><th>Formule</th><th class="etat-nombre">Taux</th>
+                    <th class="etat-montant">Montant total (FCFA)</th><th class="etat-montant">Part assurance (FCFA)</th><th class="etat-montant">Part patient (FCFA)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -163,25 +163,25 @@
                     <td>{{ l.patient.code }}</td>
                     <td>{{ l.numeroRecu }}</td>
                     <td>{{ l.formule?.libelle || '—' }}</td>
-                    <td>{{ l.tauxApplique }} %</td>
-                    <td class="num">{{ l.montantTotal.toLocaleString('fr-FR') }}</td>
-                    <td class="num"><strong>{{ l.montantAssurance.toLocaleString('fr-FR') }}</strong></td>
-                    <td class="num">{{ l.montantPatient.toLocaleString('fr-FR') }}</td>
+                    <td class="etat-nombre">{{ l.tauxApplique }} %</td>
+                    <td class="etat-montant">{{ l.montantTotal.toLocaleString('fr-FR') }}</td>
+                    <td class="etat-montant"><strong>{{ l.montantAssurance.toLocaleString('fr-FR') }}</strong></td>
+                    <td class="etat-montant">{{ l.montantPatient.toLocaleString('fr-FR') }}</td>
                   </tr>
                 </tbody>
                 <tfoot>
                   <tr>
                     <td colspan="6">Sous-total {{ g.assurance }} ({{ g.lignes.length }} ligne(s))</td>
-                    <td class="num">{{ g.totalFacture.toLocaleString('fr-FR') }}</td>
-                    <td class="num">{{ g.totalAssurance.toLocaleString('fr-FR') }}</td>
-                    <td class="num">{{ g.totalPatient.toLocaleString('fr-FR') }}</td>
+                    <td class="etat-montant">{{ g.totalFacture.toLocaleString('fr-FR') }}</td>
+                    <td class="etat-montant">{{ g.totalAssurance.toLocaleString('fr-FR') }}</td>
+                    <td class="etat-montant">{{ g.totalPatient.toLocaleString('fr-FR') }}</td>
                   </tr>
                 </tfoot>
               </table>
             </div>
             <p class="assur-a4-total">
-              Total à facturer aux assurances : {{ etatImpression.totalAssurance.toLocaleString('fr-FR') }} F
-              — part des patients : {{ etatImpression.totalPatient.toLocaleString('fr-FR') }} F
+              Total à facturer aux assurances : {{ etatImpression.totalAssurance.toLocaleString('fr-FR') }} FCFA
+              — part des patients : {{ etatImpression.totalPatient.toLocaleString('fr-FR') }} FCFA
             </p>
           </template>
 
@@ -1378,10 +1378,6 @@ onMounted(charger)
 .assur-a4 tfoot td {
   font-weight: 700;
   background: #f1f5f9;
-}
-.assur-a4 .num {
-  text-align: right;
-  white-space: nowrap;
 }
 .assur-a4-groupe {
   page-break-inside: auto;

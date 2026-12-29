@@ -67,7 +67,7 @@
         <table class="gp-lignes">
           <thead>
             <tr>
-              <th>N°</th>
+              <th class="etat-nombre">N°</th>
               <th>Médicament (forme / dosage)</th>
               <th>Lot</th>
               <th>Péremption</th>
@@ -79,7 +79,7 @@
           </thead>
           <tbody>
             <tr v-for="l in fiche.lignes" :key="l.id" :class="{ 'gp-ecart': fiche.duplicata && l.ecart !== 0 }">
-              <td>{{ l.ordre }}</td>
+              <td class="etat-nombre">{{ l.ordre }}</td>
               <td>
                 <strong>{{ l.medicament }}</strong>
                 <span v-if="l.forme || l.dosage" class="gp-forme"> — {{ [l.forme, l.dosage].filter(Boolean).join(' / ') }}</span>
@@ -126,6 +126,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { montantDevise } from '../../utils/etats'
 
 const props = defineProps({
   fiche: { type: Object, default: null },
@@ -138,7 +139,7 @@ const entrantAffiche = computed(() => (props.fiche?.duplicata ? props.fiche.repr
 
 const MODES = { ESPECES: 'Espèces', MOBILE_MONEY: 'Mobile Money', CARTE: 'Carte' }
 const libelleMode = (m) => MODES[m] || m
-const f = (v) => `${Number(v ?? 0).toLocaleString('fr-FR')} F`
+const f = montantDevise
 const signe = (v) => (v > 0 ? `+${v}` : `${v ?? 0}`)
 const date = (d) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
 const dateHeure = (d) =>

@@ -468,7 +468,7 @@
                   <tr>
                     <th v-if="TABLES[code].cim" class="print-th-cim">CIM 10</th>
                     <th class="print-th-libelle"></th>
-                    <th v-for="(col, c) in TABLES[code].colonnes" :key="c">
+                    <th v-for="(col, c) in TABLES[code].colonnes" :key="c" :class="{ 'etat-montant': colonneMontant(col) }">
                       {{ col }}
                     </th>
                   </tr>
@@ -480,9 +480,10 @@
                     </td>
                     <td class="print-td-libelle">{{ lbl }}</td>
                     <td
-                      v-for="(_, c) in TABLES[code].colonnes"
+                      v-for="(col, c) in TABLES[code].colonnes"
                       :key="c"
                       class="print-td-num"
+                      :class="{ 'etat-montant': colonneMontant(col) }"
                     >
                       {{ getVal(code, l, c) }}
                     </td>
@@ -601,6 +602,8 @@
 </template>
 
 <script setup>
+/** Colonnes de montants du rapport SIG : à droite à l'impression (les nombres restent centrés). */
+const colonneMontant = (titre) => /montant|recette/i.test(titre);
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import Swal from "sweetalert2";

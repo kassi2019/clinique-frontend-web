@@ -502,6 +502,13 @@
             >
               📜 Mouvements
             </button>
+            <button
+              class="tab-btn"
+              :class="{ active: sousOnglet === 'fournisseur' }"
+              @click="sousOnglet = 'fournisseur'"
+            >
+              🚚 Par fournisseur
+            </button>
           </nav>
 
           <div v-if="sousOnglet === 'entree'" class="toolbar">
@@ -574,7 +581,7 @@
               {{ produitsInventaire.length }} produit(s) · {{ produitsInventaire.reduce((n, p) => n + p.lots.length, 0) }} lot(s) affiché(s)
             </span>
           </div>
-          <template v-else>
+          <template v-else-if="sousOnglet === 'mouvement'">
             <div class="toolbar">
               <button
                 class="btn btn-sm"
@@ -868,7 +875,14 @@
                         :class="{ modifie: correctionsLots[l.id].numeroLot.trim() !== l.numeroLot }"
                         :title="`N° de lot enregistré : ${l.numeroLot}`"
                       />
-                      <span v-if="l.fournisseur" class="text-muted lot-fournisseur">{{ l.fournisseur }}</span>
+                      <button
+                        type="button"
+                        class="text-muted lot-fournisseur btn-fournisseur"
+                        title="Renseigner ou corriger le fournisseur de ce lot"
+                        @click="lotFournisseur = { id: l.id, produit: `${m.nom} ${m.dosage ?? ''}`.trim(), lot: l.numeroLot, fournisseur: l.fournisseur }"
+                      >
+                        {{ l.fournisseur || '＋ Fournisseur' }} ✏️
+                      </button>
                     </td>
                     <td>
                       <DateSaisie
@@ -918,6 +932,14 @@
           </div>
         </div>
         </template>
+
+        <!-- ── PAR FOURNISSEUR : stock restant rangé par fournisseur ── -->
+        <StockParFournisseur
+          v-else-if="sousOnglet === 'fournisseur'"
+          :clinique-id="cliniqueId"
+          :clinique-nom="cliniqueNom"
+          @imprimer="imprimerZone"
+        />
 
         <!-- ── MOUVEMENTS : récapitulatif des sorties sur une période ── -->
         <template v-else-if="vueMouvements === 'recap'">
@@ -1762,6 +1784,15 @@
       </div>
     </div>
 
+    <!-- Modale : fournisseur d'un lot (depuis l'inventaire) -->
+    <ModaleFournisseurLot
+      v-if="lotFournisseur"
+      :clinique-id="cliniqueId"
+      :lots="[lotFournisseur]"
+      @fermer="lotFournisseur = null"
+      @enregistre="apresFournisseurLot"
+    />
+
     <!-- Modale : fiche d'inventaire (récapitulatif imprimable A4) -->
     <div v-if="ficheInvVisible" class="modal-backdrop">
       <div class="modal modal-lg fiche-inv-modal">
@@ -1775,33 +1806,41 @@
             <span class="champ-libelle">Date fin</span>
             <DateSaisie v-model="ficheInvFin" class="search-input" @change="chargerFicheInventaire" />
           </div>
+          <div class="champ-filtre">
+            <span class="champ-libelle">Fournisseur</span>
+            <select v-model="ficheInvFournisseur">
+              <option value="">Tous les fournisseurs</option>
+              <option v-for="f in ficheInvFournisseurs" :key="f" :value="f">{{ f }}</option>
+            </select>
+          </div>
           <button class="btn btn-outline btn-sm" @click="chargerFicheInventaire">🔄 Actualiser</button>
         </div>
         <div v-if="ficheInvChargement" class="empty-state">Chargement…</div>
-        <div v-else-if="ficheInv.lignes.length === 0" class="empty-state">
+        <div v-else-if="ficheInvAffichee.lignes.length === 0" class="empty-state">
           Aucun lot compté sur cette période. Validez d'abord l'inventaire, puis revenez ici.
         </div>
         <template v-else>
           <div class="fiche-inv-resume">
-            <span><strong>{{ ficheInv.resume.lotsComptes }}</strong> lot(s) compté(s)</span>
-            <span><strong>{{ ficheInv.resume.lotsConformes }}</strong> conforme(s)</span>
-            <span><strong>{{ ficheInv.resume.lotsAvecEcart }}</strong> avec écart</span>
-            <span>Manquants : <strong>{{ ficheInv.resume.manquants }}</strong></span>
-            <span>Excédents : <strong>+{{ ficheInv.resume.excedents }}</strong></span>
-            <span>Valeur des écarts : <strong>{{ ficheInv.resume.valeurEcarts.toLocaleString('fr-FR') }} F</strong></span>
+            <span><strong>{{ ficheInvAffichee.resume.lotsComptes }}</strong> lot(s) compté(s)</span>
+            <span><strong>{{ ficheInvAffichee.resume.lotsConformes }}</strong> conforme(s)</span>
+            <span><strong>{{ ficheInvAffichee.resume.lotsAvecEcart }}</strong> avec écart</span>
+            <span>Manquants : <strong>{{ ficheInvAffichee.resume.manquants }}</strong></span>
+            <span>Excédents : <strong>+{{ ficheInvAffichee.resume.excedents }}</strong></span>
+            <span>Valeur des écarts : <strong>{{ ficheInvAffichee.resume.valeurEcarts.toLocaleString('fr-FR') }} F</strong></span>
           </div>
           <div class="table-wrap fiche-inv-table">
             <table v-data-table="'PharmacieView-14'">
               <thead>
                 <tr>
-                  <th>Médicament</th><th>Lot</th><th>Péremption</th><th>Stock théorique</th>
+                  <th>Médicament</th><th>Lot</th><th>Fournisseur</th><th>Péremption</th><th>Stock théorique</th>
                   <th>Stock compté</th><th>Écart</th><th>Valeur de l'écart</th><th>Compté par</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="l in ficheInv.lignes" :key="l.id">
+                <tr v-for="l in ficheInvAffichee.lignes" :key="l.id">
                   <td><strong>{{ l.medicament }}</strong></td>
                   <td>{{ l.lot }}</td>
+                  <td>{{ l.fournisseur || '—' }}</td>
                   <td>{{ l.peremption ? formatDate(l.peremption) : '—' }}</td>
                   <td>{{ l.stockAvant ?? '—' }}</td>
                   <td>{{ l.stockApres ?? '—' }}</td>
@@ -1819,7 +1858,7 @@
         </template>
         <div class="modal-actions">
           <button class="btn btn-outline" @click="ficheInvVisible = false">✖ Fermer</button>
-          <button class="btn btn-primary" :disabled="ficheInv.lignes.length === 0" @click="imprimerFicheInventaire">
+          <button class="btn btn-primary" :disabled="ficheInvAffichee.lignes.length === 0" @click="imprimerFicheInventaire">
             🖨️ Imprimer (A4)
           </button>
         </div>
@@ -1835,44 +1874,45 @@
         <table class="fiche-inv-resume-print">
           <tbody>
             <tr>
-              <td>Lots comptés : <strong>{{ ficheInv.resume.lotsComptes }}</strong></td>
-              <td>Conformes : <strong>{{ ficheInv.resume.lotsConformes }}</strong></td>
-              <td>Avec écart : <strong>{{ ficheInv.resume.lotsAvecEcart }}</strong></td>
+              <td>Lots comptés : <strong>{{ ficheInvAffichee.resume.lotsComptes }}</strong></td>
+              <td>Conformes : <strong>{{ ficheInvAffichee.resume.lotsConformes }}</strong></td>
+              <td>Avec écart : <strong>{{ ficheInvAffichee.resume.lotsAvecEcart }}</strong></td>
             </tr>
             <tr>
-              <td>Quantités manquantes : <strong>{{ ficheInv.resume.manquants }}</strong></td>
-              <td>Quantités en excédent : <strong>+{{ ficheInv.resume.excedents }}</strong></td>
-              <td>Valeur des écarts : <strong>{{ ficheInv.resume.valeurEcarts.toLocaleString('fr-FR') }} F</strong></td>
+              <td>Quantités manquantes : <strong>{{ ficheInvAffichee.resume.manquants }}</strong></td>
+              <td>Quantités en excédent : <strong>+{{ ficheInvAffichee.resume.excedents }}</strong></td>
+              <td>Valeur des écarts : <strong>{{ ficheInvAffichee.resume.valeurEcarts.toLocaleString('fr-FR') }} FCFA</strong></td>
             </tr>
             <tr>
-              <td colspan="3">Inventaire réalisé par : <strong>{{ ficheInv.resume.agents.join(', ') }}</strong></td>
+              <td colspan="3">Inventaire réalisé par : <strong>{{ ficheInvAffichee.resume.agents.join(', ') }}</strong></td>
             </tr>
           </tbody>
         </table>
         <table>
           <thead>
             <tr>
-              <th>N°</th><th>Médicament</th><th>Lot</th><th>Péremption</th><th>Stock théorique</th>
-              <th>Stock compté</th><th>Écart</th><th>Valeur de l'écart</th>
+              <th class="etat-nombre">N°</th><th>Médicament</th><th>Lot</th><th>Fournisseur</th><th>Péremption</th><th class="etat-nombre">Stock théorique</th>
+              <th class="etat-nombre">Stock compté</th><th class="etat-nombre">Écart</th><th class="etat-montant">Valeur de l'écart (FCFA)</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(l, i) in ficheInv.lignes" :key="l.id">
-              <td>{{ i + 1 }}</td>
+            <tr v-for="(l, i) in ficheInvAffichee.lignes" :key="l.id">
+              <td class="etat-nombre">{{ i + 1 }}</td>
               <td>{{ l.medicament }}</td>
               <td>{{ l.lot }}</td>
+              <td>{{ l.fournisseur || '—' }}</td>
               <td>{{ l.peremption ? formatDate(l.peremption) : '—' }}</td>
-              <td>{{ l.stockAvant ?? '—' }}</td>
-              <td>{{ l.stockApres ?? '—' }}</td>
-              <td><strong>{{ l.ecart > 0 ? '+' : '' }}{{ l.ecart }}</strong></td>
-              <td>{{ l.valeurEcart.toLocaleString('fr-FR') }} F</td>
+              <td class="etat-nombre">{{ l.stockAvant ?? '—' }}</td>
+              <td class="etat-nombre">{{ l.stockApres ?? '—' }}</td>
+              <td class="etat-nombre"><strong>{{ l.ecart > 0 ? '+' : '' }}{{ l.ecart }}</strong></td>
+              <td class="etat-montant">{{ l.valeurEcart.toLocaleString('fr-FR') }}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="6" class="pharma-fin-total">TOTAL DES ÉCARTS</td>
-              <td>{{ ficheInv.resume.manquants + ficheInv.resume.excedents }}</td>
-              <td>{{ ficheInv.resume.valeurEcarts.toLocaleString('fr-FR') }} F</td>
+              <td colspan="7" class="pharma-fin-total">TOTAL DES ÉCARTS</td>
+              <td class="etat-nombre">{{ ficheInvAffichee.resume.manquants + ficheInvAffichee.resume.excedents }}</td>
+              <td class="etat-montant">{{ ficheInvAffichee.resume.valeurEcarts.toLocaleString('fr-FR') }}</td>
             </tr>
           </tfoot>
         </table>
@@ -1884,9 +1924,92 @@
       </div>
     </div>
 
+    <!-- Zone d'impression : stock par fournisseur (une fiche A4 par fournisseur) -->
+    <div v-else-if="printZone?.type === 'fournisseurs'" id="pharma-fin-print">
+      <div v-if="printZone.groupes.length > 1" class="pharma-fin-a4 pharma-fin-compact">
+        <h2 class="pharma-fin-clinique">{{ cliniqueNom }}</h2>
+        <h2>STOCK PAR FOURNISSEUR</h2>
+        <p class="pharma-fin-periode">{{ printZone.periode }}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Fournisseur</th><th class="etat-nombre">Produits</th><th class="etat-nombre">Lots</th><th class="etat-nombre">Quantité initiale</th><th class="etat-nombre">Quantité vendue</th>
+              <th class="etat-nombre">Ajustements et retraits</th><th class="etat-nombre">{{ printZone.titreQuantite }}</th><th class="etat-montant">Valeur du stock (FCFA)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="g in printZone.groupes" :key="g.cle">
+              <td>{{ g.nom }}</td>
+              <td class="etat-nombre">{{ g.produits }}</td>
+              <td class="etat-nombre">{{ g.lots }}</td>
+              <td class="etat-nombre">{{ g.initiale.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ g.vendue.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ g.ajustement > 0 ? '+' : '' }}{{ g.ajustement.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre"><strong>{{ g.quantite.toLocaleString('fr-FR') }}</strong></td>
+              <td class="etat-montant">{{ g.valeur.toLocaleString('fr-FR') }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" class="pharma-fin-total">TOTAL</td>
+              <td class="etat-nombre">{{ printZone.totaux.lots }}</td>
+              <td class="etat-nombre">{{ printZone.totaux.initiale.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ printZone.totaux.vendue.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ printZone.totaux.ajustement > 0 ? '+' : '' }}{{ printZone.totaux.ajustement.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ printZone.totaux.quantite.toLocaleString('fr-FR') }}</td>
+              <td class="etat-montant">{{ printZone.totaux.valeur.toLocaleString('fr-FR') }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div
+        v-for="(g, i) in printZone.groupes"
+        :key="g.cle"
+        class="pharma-fin-a4 pharma-fin-compact"
+        :class="{ 'fiche-page-suivante': i > 0 || printZone.groupes.length > 1 }"
+      >
+        <h2 class="pharma-fin-clinique">{{ cliniqueNom }}</h2>
+        <h2>STOCK — {{ g.nom }}</h2>
+        <p class="pharma-fin-periode">{{ printZone.periode }}</p>
+        <table>
+          <thead>
+            <tr>
+              <th class="etat-nombre">N°</th><th>Produit</th><th>Lot</th><th>Péremption</th><th class="etat-nombre">Quantité initiale</th><th class="etat-nombre">Quantité vendue</th>
+              <th class="etat-nombre">Ajustements et retraits</th><th class="etat-nombre">{{ printZone.titreQuantite }}</th><th class="etat-montant">Prix d'achat (FCFA)</th><th class="etat-montant">Valeur (FCFA)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(l, n) in g.lignes" :key="n">
+              <td class="etat-nombre">{{ n + 1 }}</td>
+              <td>{{ l.produit }}</td>
+              <td>{{ l.lot ?? '—' }}</td>
+              <td>{{ l.peremption ? formatDate(l.peremption) : '—' }}</td>
+              <td class="etat-nombre">{{ l.initiale.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ l.vendue.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ l.ajustement > 0 ? '+' : '' }}{{ l.ajustement.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre"><strong>{{ l.quantite.toLocaleString('fr-FR') }}</strong></td>
+              <td class="etat-montant">{{ montantEtat(l.prixAchat) }}</td>
+              <td class="etat-montant">{{ montantEtat(l.valeur) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="pharma-fin-total">TOTAL</td>
+              <td class="etat-nombre">{{ g.initiale.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ g.vendue.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ g.ajustement > 0 ? '+' : '' }}{{ g.ajustement.toLocaleString('fr-FR') }}</td>
+              <td class="etat-nombre">{{ g.quantite.toLocaleString('fr-FR') }}</td>
+              <td></td>
+              <td class="etat-montant">{{ g.valeur.toLocaleString('fr-FR') }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
     <!-- Zone d'impression (PDF) : rapport des retraits ou détail d'un bloc -->
     <div v-else-if="printZone" id="pharma-fin-print">
-      <div class="pharma-fin-a4" :class="{ 'pharma-fin-compact': printZone.champs.length > 10 }">
+      <div class="pharma-fin-a4" :class="{ 'pharma-fin-compact': printZone.champs.length >= 10 }">
         <h2 class="pharma-fin-clinique">{{ cliniqueNom }}</h2>
         <h2>{{ printZone.titre }}</h2>
         <p v-if="printZone.periode" class="pharma-fin-periode">{{ printZone.periode }}</p>
@@ -1894,12 +2017,14 @@
         <table>
           <thead>
             <tr>
-              <th v-for="c in printZone.colonnes" :key="c">{{ c }}</th>
+              <th v-for="(c, i) in printZone.colonnes" :key="c" :class="classeEtat(printZone.champs[i])">
+                {{ CHAMPS_MONTANTS.includes(printZone.champs[i]) ? titreMontant(c) : c }}
+              </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(l, i) in printZone.lignes" :key="i">
-              <td v-for="(c, j) in printZone.champs" :key="j">
+              <td v-for="(c, j) in printZone.champs" :key="j" :class="classeEtat(c)">
                 {{ formatCellulePrint(l[c], c) }}
               </td>
             </tr>
@@ -1910,10 +2035,10 @@
               <td
                 v-for="c in printZone.champs.slice(1)"
                 :key="c"
-                :class="c === 'montant' && printZone.sommes?.montant < 0 ? 'financier-negatif' : ''"
+                :class="[classeEtat(c), c === 'montant' && printZone.sommes?.montant < 0 ? 'financier-negatif' : '']"
               >
                 <template v-if="CHAMPS_NUMERIQUES.includes(c)">
-                  {{ formatCelluleSomme(printZone.sommes?.[c] ?? 0, c) }}
+                  {{ CHAMPS_MONTANTS.includes(c) ? montantEtat(printZone.sommes?.[c] ?? 0) : formatCelluleSomme(printZone.sommes?.[c] ?? 0, c) }}
                 </template>
               </td>
             </tr>
@@ -2006,7 +2131,7 @@
               <input v-model.number="entreeForm.prixAchat" type="number" min="0" step="1" />
             </div>
             <div class="field">
-              <label>Fournisseur</label>
+              <label>Fournisseur <span v-if="!entreeRattachement" class="requis">*</span></label>
               <SelectSearch v-model="entreeForm.fournisseur" :options="fournisseurs.map((x) => ({ value: x.libelle, label: x.libelle }))" libre placeholder="Ex : COPHARMED, Laborex…" />
               <small class="text-muted">Nouveau fournisseur ? Il sera ajouté automatiquement à la liste.</small>
             </div>
@@ -2198,6 +2323,8 @@ import DateSaisie from '../components/DateSaisie.vue'
 import FiltresHeureUtilisateur from '../components/FiltresHeureUtilisateur.vue'
 import FiltresPeriode from '../components/FiltresPeriode.vue'
 import SelectSearch from '../components/SelectSearch.vue'
+import ModaleFournisseurLot from '../components/pharmacie/ModaleFournisseurLot.vue'
+import StockParFournisseur from '../components/pharmacie/StockParFournisseur.vue'
 import { quantiteDemandee } from '../utils/quantite'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -2206,6 +2333,7 @@ import { useAuthStore } from '../stores/auth'
 import http from '../api/http'
 import { confirmer, toastError, toastSuccess } from '../utils/notifications'
 import { telechargerExcel, depuisObjets } from '../utils/excel'
+import { montantEtat, titreMontant } from '../utils/etats'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -2804,14 +2932,14 @@ function lignesRapportExternes() {
     prescripteur: [o.prescripteur, o.etablissement].filter(Boolean).join(' — ') || '—',
     medicaments: o.medicaments.map((m) => `${m.nom} × ${m.quantite}`).join(', '),
     montant: o.montantTotal,
-    assurance: o.montantAssurance > 0 ? `${o.assurance} (${o.tauxAssurance} %) : ${o.montantAssurance.toLocaleString('fr-FR')} F` : '—',
+    assurance: o.montantAssurance > 0 ? `${o.assurance} (${o.tauxAssurance} %) : ${montantEtat(o.montantAssurance)}` : '—',
     reglement: reglementExterne(o),
     recu: o.numeroRecu ?? '—',
   }))
 }
 
 const COLONNES_EXTERNES = {
-  colonnes: ['N°', 'Date', 'Patient / client', 'Type', 'Prescripteur', 'Médicaments', 'Total', 'Assurance', 'Règlement', 'Reçu'],
+  colonnes: ['N°', 'Date', 'Patient / client', 'Type', 'Prescripteur', 'Médicaments', 'Total', 'Assurance (part en FCFA)', 'Règlement', 'Reçu'],
   champs: ['numero', 'date', 'client', 'type', 'prescripteur', 'medicaments', 'montant', 'assurance', 'reglement', 'recu'],
 }
 
@@ -2823,7 +2951,15 @@ function exporterExternesExcel() {
     })
     return ligne
   })
-  exporterXlsx(lignes, `ordonnances-externes-${new Date().toISOString().slice(0, 10)}`)
+  exporterXlsx({
+    nomFichier: `ordonnances-externes-${new Date().toISOString().slice(0, 10)}`,
+    titre: 'Rapport des ordonnances externes',
+    periode: periodeExternes(),
+    feuille: 'Ordonnances externes',
+    objets: lignes,
+    types: { 'N°': 'centre', Date: 'centre', Type: 'centre', Total: 'montant', Reçu: 'centre' },
+    total: ['Total'],
+  })
 }
 
 /** Ajoute heures et utilisateur filtrés au libellé de période (PDF). */
@@ -2837,15 +2973,19 @@ function libellePeriodeExternes(base) {
   return txt
 }
 
-function imprimerExternesPdf() {
-  const lignes = lignesRapportExternes()
+function periodeExternes() {
   const jour = (iso) => iso.split('-').reverse().join('/')
   const aujourdhui = new Date().toLocaleDateString('fr-FR')
   const debut = externesDebut.value ? jour(externesDebut.value) : aujourdhui
   const fin = externesFin.value ? jour(externesFin.value) : aujourdhui
+  return libellePeriodeExternes(debut === fin ? debut : `du ${debut} au ${fin}`)
+}
+
+function imprimerExternesPdf() {
+  const lignes = lignesRapportExternes()
   imprimerZone({
     titre: 'Rapport des ordonnances externes',
-    periode: libellePeriodeExternes(debut === fin ? debut : `du ${debut} au ${fin}`),
+    periode: periodeExternes(),
     colonnes: COLONNES_EXTERNES.colonnes,
     champs: COLONNES_EXTERNES.champs,
     lignes,
@@ -2873,7 +3013,7 @@ const alertes = ref({ stockBas: [], peremptions: [] })
 const filtreStock = ref('')
 let stockTimer = null
 
-// ── Sous-onglets Stock : Entrée / Inventaire (par lot) / Mouvements ──
+// ── Sous-onglets Stock : Entrée / Inventaire (par lot) / Mouvements / Par fournisseur ──
 const sousOnglet = ref('entree')
 const tousLots = ref([])
 const inventaireSaisies = ref({})
@@ -3021,6 +3161,14 @@ async function rafraichirLotsInventaire() {
   correctionsLots.value = corrections
 }
 
+// Lot dont on corrige le fournisseur depuis l'inventaire
+const lotFournisseur = ref(null)
+/** Mise à jour sur place : les quantités déjà comptées ne sont pas perdues. */
+function apresFournisseurLot({ ids, fournisseur }) {
+  for (const l of tousLots.value) if (ids.includes(l.id)) l.fournisseur = fournisseur
+  lotFournisseur.value = null
+}
+
 /** Charge tous les lots de la clinique (groupés par produit). */
 async function chargerInventaireLots() {
   tousLots.value = []
@@ -3120,6 +3268,32 @@ const FICHE_INV_VIDE = {
 }
 const ficheInv = ref(FICHE_INV_VIDE)
 
+// Filtre par fournisseur : le résumé est recalculé sur les lignes affichées
+const SANS_FOURNISSEUR = 'Fournisseur non renseigné'
+const fournisseurFiche = (l) => l.fournisseur?.toUpperCase() || SANS_FOURNISSEUR
+const ficheInvFournisseur = ref('')
+const ficheInvFournisseurs = computed(() =>
+  [...new Set(ficheInv.value.lignes.map(fournisseurFiche))].sort((a, b) => a.localeCompare(b, 'fr')),
+)
+const ficheInvAffichee = computed(() => {
+  if (!ficheInvFournisseur.value) return ficheInv.value
+  const lignes = ficheInv.value.lignes.filter((l) => fournisseurFiche(l) === ficheInvFournisseur.value)
+  const somme = (liste, champ) => liste.reduce((s, l) => s + l[champ], 0)
+  const avecEcart = lignes.filter((l) => l.ecart !== 0)
+  return {
+    lignes,
+    resume: {
+      lotsComptes: lignes.length,
+      lotsAvecEcart: avecEcart.length,
+      lotsConformes: lignes.length - avecEcart.length,
+      manquants: somme(avecEcart.filter((l) => l.ecart < 0), 'ecart'),
+      excedents: somme(avecEcart.filter((l) => l.ecart > 0), 'ecart'),
+      valeurEcarts: somme(lignes, 'valeurEcart'),
+      agents: [...new Set(lignes.map((l) => l.par))],
+    },
+  }
+})
+
 async function chargerFicheInventaire() {
   ficheInvChargement.value = true
   try {
@@ -3127,6 +3301,7 @@ async function chargerFicheInventaire() {
       params: { cliniqueId: cliniqueId.value, debut: ficheInvDebut.value, fin: ficheInvFin.value },
     })
     ficheInv.value = data
+    if (!ficheInvFournisseurs.value.includes(ficheInvFournisseur.value)) ficheInvFournisseur.value = ''
   } catch (e) {
     ficheInv.value = FICHE_INV_VIDE
     toastError(e.response?.data?.message || "Fiche d'inventaire indisponible.")
@@ -3142,12 +3317,13 @@ function ouvrirFicheInventaire() {
 
 function imprimerFicheInventaire() {
   const jour = (iso) => iso.split('-').reverse().join('/')
+  const periode =
+    ficheInvDebut.value === ficheInvFin.value
+      ? `Inventaire du ${jour(ficheInvDebut.value)}`
+      : `Inventaire du ${jour(ficheInvDebut.value)} au ${jour(ficheInvFin.value)}`
   imprimerZone({
     type: 'inventaire',
-    periode:
-      ficheInvDebut.value === ficheInvFin.value
-        ? `Inventaire du ${jour(ficheInvDebut.value)}`
-        : `Inventaire du ${jour(ficheInvDebut.value)} au ${jour(ficheInvFin.value)}`,
+    periode: ficheInvFournisseur.value ? `${periode} — Fournisseur : ${ficheInvFournisseur.value}` : periode,
   })
 }
 
@@ -3231,7 +3407,7 @@ function libellePeriodeSorties() {
 const COLONNES_SORTIES = {
   colonnes: [
     'Produit', 'Unité', 'Stock début', 'Entrées', 'Délivré', 'Retiré', 'Total sorti', 'Nb sorties',
-    'Écart inventaire', 'Autres mouvements', 'Stock actuel', 'Valeur (prix de vente)',
+    'Écart inventaire', 'Autres mouvements', 'Stock actuel', 'Valeur au prix de vente',
   ],
   champs: [
     'produit', 'unite', 'stockDebut', 'entrees', 'dispense', 'retire', 'totalSorti', 'nbSorties',
@@ -3570,6 +3746,11 @@ function ouvrirEntree(m) {
 }
 
 async function confirmerEntree() {
+  // La liste déroulante n'est pas un champ natif : « required » n'y a pas d'effet
+  if (!entreeRattachement.value && !entreeForm.fournisseur?.trim()) {
+    entreeError.value = 'Le fournisseur est obligatoire.'
+    return
+  }
   entreeEnCours.value = true
   entreeError.value = ''
   try {
@@ -3926,10 +4107,19 @@ async function ouvrirDetailFinancier(type) {
   }
 }
 
+// Colonnes des états PDF : montants à droite (devise dans le titre), nombres centrés
+const CHAMPS_MONTANTS = ['montant', 'prixAchat']
+const CHAMPS_NOMBRES = [
+  'numero', 'numeroOrdre', 'quantite', 'ecart', 'stock', 'seuil', 'stockDebut', 'entrees', 'dispense', 'retire',
+  'totalSorti', 'nbSorties', 'autresMouvements', 'stockActuel',
+]
+const classeEtat = (champ) =>
+  CHAMPS_MONTANTS.includes(champ) ? 'etat-montant' : CHAMPS_NOMBRES.includes(champ) ? 'etat-nombre' : ''
+
 function formatCellulePrint(v, champ) {
   if (v == null) return '—'
-  if (champ === 'montant' || champ === 'prixAchat') return `${Number(v).toLocaleString('fr-FR')} F`
-  if (champ === 'date') return formatDate(v)
+  if (CHAMPS_MONTANTS.includes(champ)) return montantEtat(v)
+  if (champ === 'date' || (champ === 'peremption' && /^\d{4}-\d{2}-\d{2}/.test(v))) return formatDate(v)
   return v
 }
 
@@ -4845,6 +5035,16 @@ onUnmounted(() => {
   font-weight: 400;
   color: #64748b;
 }
+.fiche-page-suivante {
+  break-before: page;
+}
+.btn-fournisseur {
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
 .fiche-inv-pied {
   margin-top: 10px;
   font-size: 10px;
@@ -4907,7 +5107,7 @@ onUnmounted(() => {
   background: #f1f5f9;
   text-align: right;
 }
-/* Tableaux de plus de 10 colonnes : texte et marges réduits pour tenir sur l'A4 */
+/* Tableaux de 10 colonnes et plus : texte et marges réduits pour tenir sur l'A4 */
 .pharma-fin-compact {
   padding: 8px 0;
 }

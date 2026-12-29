@@ -1052,7 +1052,7 @@ export const TABLES = {
   T46: {
     numero: 46,
     titre: 'Etat des ressources',
-    colonnes: ['Montant FCFA'],
+    colonnes: ['Montant (FCFA)'],
     lignes: [
       'Ressources propres perçues (cumul)',
       'Ressources octroyées par les partenaires autres que l’Etat',

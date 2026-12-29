@@ -308,12 +308,14 @@
         <table class="stat-a4-table">
           <thead>
             <tr>
-              <th v-for="c in rapport.colonnes" :key="c.cle">{{ c.libelle }}</th>
+              <th v-for="c in rapport.colonnes" :key="c.cle" :class="classeEtat(c.cle)">{{ c.libelle }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(l, i) in rapport.lignes" :key="i">
-              <td v-for="c in rapport.colonnes" :key="c.cle">{{ l[c.cle] ?? '—' }}</td>
+              <td v-for="c in rapport.colonnes" :key="c.cle" :class="classeEtat(c.cle)">
+                {{ c.cle === 'montant' ? montantEtat(l.montant) : (l[c.cle] ?? '—') }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -332,6 +334,7 @@ import DateSaisie from '../components/DateSaisie.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { telechargerExcel } from '../utils/excel'
+import { montantDevise, montantEtat, titreMontant } from '../utils/etats'
 import http from '../api/http'
 import PaginationBar from '../components/PaginationBar.vue'
 import TableSimple from '../components/TableSimple.vue'
@@ -491,6 +494,8 @@ function changerPerPageParcours(n) {
 }
 
 // ── Rapport générique (PDF + Excel) ──
+// Alignement des colonnes du PDF : montants à droite, nombres centrés
+const classeEtat = (cle) => ({ montant: 'etat-montant', nombre: 'etat-nombre', quantite: 'etat-nombre' })[cle]
 const rapport = computed(() => {
   const data = d[rubrique.value]
   if (!data) return null
@@ -522,10 +527,10 @@ const rapport = computed(() => {
         titre, periode,
         resume: [
           { label: 'Paiements', valeur: data.nombre },
-          { label: 'Montant total', valeur: `${fmtF(data.total)} F` },
+          { label: 'Montant total', valeur: montantDevise(data.total) },
         ],
-        colonnes: [C('service', 'Service'), C('montant', 'Montant (F)')],
-        lignes: (data.parService ?? []).map((l) => ({ ...l, montant: fmtF(l.montant) })),
+        colonnes: [C('service', 'Service'), C('montant', titreMontant('Montant'))],
+        lignes: data.parService ?? [],
       }
     case 'laboratoire':
       return {
@@ -549,7 +554,7 @@ const rapport = computed(() => {
           { label: 'Sorties', valeur: data.sorties },
           { label: 'En cours', valeur: data.enCours },
           { label: 'Jours facturés', valeur: data.joursFactures },
-          { label: 'Montant facturé', valeur: `${fmtF(data.montantFacture)} F` },
+          { label: 'Montant facturé', valeur: montantDevise(data.montantFacture) },
         ],
         colonnes: [C('jour', 'Jour'), C('nombre', 'Entrées')],
         lignes: data.parJour ?? [],
@@ -561,13 +566,13 @@ const rapport = computed(() => {
         titre,
         periode: vendeur ? `${periode} — Utilisateur : ${vendeur.nom}` : periode,
         resume: [
-          { label: 'Ventes', valeur: `${fmtF(data.totalVentes)} F` },
-          { label: 'dont consultations', valeur: `${fmtF(data.ventesCircuit)} F` },
-          { label: 'dont ordonnances externes', valeur: `${fmtF(data.ventesExternes)} F` },
+          { label: 'Ventes', valeur: montantDevise(data.totalVentes) },
+          { label: 'dont consultations', valeur: montantDevise(data.ventesCircuit) },
+          { label: 'dont ordonnances externes', valeur: montantDevise(data.ventesExternes) },
           { label: 'Unités vendues', valeur: data.quantitesVendues },
         ],
-        colonnes: [C('medicament', 'Médicament'), C('quantite', 'Qté'), C('montant', 'Montant (F)')],
-        lignes: (data.topMedicaments ?? []).map((l) => ({ ...l, montant: fmtF(l.montant) })),
+        colonnes: [C('medicament', 'Médicament'), C('quantite', 'Qté'), C('montant', titreMontant('Montant'))],
+        lignes: data.topMedicaments ?? [],
       }
     }
     case 'maternite':
@@ -575,10 +580,10 @@ const rapport = computed(() => {
         titre, periode,
         resume: [
           { label: 'Actes', valeur: data.total },
-          { label: 'Montant', valeur: `${fmtF(data.montant)} F` },
+          { label: 'Montant', valeur: montantDevise(data.montant) },
         ],
-        colonnes: [C('acte', 'Acte'), C('nombre', 'Nombre'), C('montant', 'Montant (F)')],
-        lignes: (data.parActe ?? []).map((l) => ({ ...l, montant: fmtF(l.montant) })),
+        colonnes: [C('acte', 'Acte'), C('nombre', 'Nombre'), C('montant', titreMontant('Montant'))],
+        lignes: data.parActe ?? [],
       }
     default:
       return null
@@ -610,7 +615,9 @@ async function exporterExcel() {
       ? {
           note: r.resume.map((x) => `${x.label} : ${x.valeur}`).join('   •   '),
           colonnes: r.colonnes.map((c) => ({ titre: c.libelle, type: typeColonne(c) })),
-          lignes: r.lignes.map((l) => r.colonnes.map((c) => l[c.cle] ?? null)),
+          lignes: r.lignes.map((l) =>
+            r.colonnes.map((c) => (c.cle === 'montant' ? Number(l.montant ?? 0) : (l[c.cle] ?? null))),
+          ),
         }
       : {
           colonnes: [{ titre: 'Indicateur' }, { titre: 'Valeur', type: 'centre' }],

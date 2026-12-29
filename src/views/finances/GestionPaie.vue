@@ -390,22 +390,22 @@
             </table>
           </div>
           <table>
-            <thead><tr><th>Libellé</th><th class="num">Gains</th><th class="num">Retenues</th></tr></thead>
+            <thead><tr><th>Libellé</th><th class="etat-montant">Gains (FCFA)</th><th class="etat-montant">Retenues (FCFA)</th></tr></thead>
             <tbody>
-              <tr><td>SALAIRE DE BASE</td><td class="num">{{ montant(impression.b.salaireBase) }}</td><td></td></tr>
+              <tr><td>SALAIRE DE BASE</td><td class="etat-montant">{{ montantEtat(impression.b.salaireBase) }}</td><td></td></tr>
               <tr v-for="l in impression.b.lignes" :key="l.id">
                 <td>{{ l.libelle }}</td>
-                <td class="num">{{ l.type === 'PRIME' ? montant(l.montant) : '' }}</td>
-                <td class="num">{{ l.type === 'RETENUE' ? montant(l.montant) : '' }}</td>
+                <td class="etat-montant">{{ l.type === 'PRIME' ? montantEtat(l.montant) : '' }}</td>
+                <td class="etat-montant">{{ l.type === 'RETENUE' ? montantEtat(l.montant) : '' }}</td>
               </tr>
             </tbody>
             <tfoot>
               <tr>
                 <td>TOTAUX</td>
-                <td class="num">{{ montant(impression.b.salaireBase + impression.b.totalPrimes) }}</td>
-                <td class="num">{{ montant(impression.b.totalRetenues) }}</td>
+                <td class="etat-montant">{{ montantEtat(impression.b.salaireBase + impression.b.totalPrimes) }}</td>
+                <td class="etat-montant">{{ montantEtat(impression.b.totalRetenues) }}</td>
               </tr>
-              <tr class="a4-net"><td>NET À PAYER</td><td colspan="2" class="num">{{ montant(impression.b.netAPayer) }}</td></tr>
+              <tr class="a4-net"><td>NET À PAYER (FCFA)</td><td colspan="2" class="etat-montant">{{ montantEtat(impression.b.netAPayer) }}</td></tr>
             </tfoot>
           </table>
           <p v-if="impression.b.observation" class="a4-obs">Observation : {{ impression.b.observation }}</p>
@@ -421,27 +421,27 @@
           <p class="a4-numero">{{ statutFiltre ? STATUTS[statutFiltre].libelle : 'Tous les bulletins' }}</p>
           <table>
             <thead>
-              <tr><th>Matricule</th><th>Nom et prénoms</th><th>Fonction</th><th class="num">Base</th><th class="num">Primes</th><th class="num">Retenues</th><th class="num">Net à payer</th><th>Statut</th></tr>
+              <tr><th>Matricule</th><th>Nom et prénoms</th><th>Fonction</th><th class="etat-montant">Base (FCFA)</th><th class="etat-montant">Primes (FCFA)</th><th class="etat-montant">Retenues (FCFA)</th><th class="etat-montant">Net à payer (FCFA)</th><th>Statut</th></tr>
             </thead>
             <tbody>
               <tr v-for="b in impression.lignes" :key="b.id">
                 <td>{{ b.personnel.matricule }}</td>
                 <td>{{ nomAgent(b.personnel) }}</td>
                 <td>{{ b.personnel.fonction }}</td>
-                <td class="num">{{ montant(b.salaireBase) }}</td>
-                <td class="num">{{ montant(b.totalPrimes) }}</td>
-                <td class="num">{{ montant(b.totalRetenues) }}</td>
-                <td class="num"><strong>{{ montant(b.netAPayer) }}</strong></td>
+                <td class="etat-montant">{{ montantEtat(b.salaireBase) }}</td>
+                <td class="etat-montant">{{ montantEtat(b.totalPrimes) }}</td>
+                <td class="etat-montant">{{ montantEtat(b.totalRetenues) }}</td>
+                <td class="etat-montant"><strong>{{ montantEtat(b.netAPayer) }}</strong></td>
                 <td>{{ STATUTS[b.statut].libelle }}{{ b.datePaiement ? ` (${date(b.datePaiement)})` : '' }}</td>
               </tr>
             </tbody>
             <tfoot>
               <tr>
                 <td colspan="3">TOTAL ({{ impression.lignes.length }})</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'salaireBase')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'totalPrimes')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'totalRetenues')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'netAPayer')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'salaireBase')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'totalPrimes')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'totalRetenues')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'netAPayer')) }}</td>
                 <td></td>
               </tr>
             </tfoot>
@@ -458,26 +458,26 @@
           <p class="a4-numero">Matricule {{ impression.agent.matricule }} · {{ impression.agent.fonction }}</p>
           <table>
             <thead>
-              <tr><th>Mois</th><th>N°</th><th class="num">Base</th><th class="num">Primes</th><th class="num">Retenues</th><th class="num">Net</th><th>Statut</th></tr>
+              <tr><th>Mois</th><th>N°</th><th class="etat-montant">Base (FCFA)</th><th class="etat-montant">Primes (FCFA)</th><th class="etat-montant">Retenues (FCFA)</th><th class="etat-montant">Net (FCFA)</th><th>Statut</th></tr>
             </thead>
             <tbody>
               <tr v-for="b in impression.lignes" :key="b.id">
                 <td>{{ libelleMois(b.mois) }}</td>
                 <td>{{ b.numero }}</td>
-                <td class="num">{{ montant(b.salaireBase) }}</td>
-                <td class="num">{{ montant(b.totalPrimes) }}</td>
-                <td class="num">{{ montant(b.totalRetenues) }}</td>
-                <td class="num"><strong>{{ montant(b.netAPayer) }}</strong></td>
+                <td class="etat-montant">{{ montantEtat(b.salaireBase) }}</td>
+                <td class="etat-montant">{{ montantEtat(b.totalPrimes) }}</td>
+                <td class="etat-montant">{{ montantEtat(b.totalRetenues) }}</td>
+                <td class="etat-montant"><strong>{{ montantEtat(b.netAPayer) }}</strong></td>
                 <td>{{ STATUTS[b.statut].libelle }}{{ b.datePaiement ? ` (${date(b.datePaiement)})` : '' }}</td>
               </tr>
             </tbody>
             <tfoot>
               <tr>
                 <td colspan="2">TOTAL</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'salaireBase')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'totalPrimes')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'totalRetenues')) }}</td>
-                <td class="num">{{ montant(somme(impression.lignes, 'netAPayer')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'salaireBase')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'totalPrimes')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'totalRetenues')) }}</td>
+                <td class="etat-montant">{{ montantEtat(somme(impression.lignes, 'netAPayer')) }}</td>
                 <td></td>
               </tr>
             </tfoot>
@@ -495,6 +495,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { telechargerExcel, depuisObjets } from '../../utils/excel'
+import { montantEtat } from '../../utils/etats'
 import ChampMontant from '../../components/ChampMontant.vue'
 import DateSaisie from '../../components/DateSaisie.vue'
 import SelectSearch from '../../components/SelectSearch.vue'
@@ -1290,9 +1291,6 @@ onMounted(() => {
 .a4 tfoot td {
   font-weight: 700;
   background: #f1f5f9;
-}
-.a4 .num {
-  text-align: right;
 }
 .a4-encadres {
   display: flex;
